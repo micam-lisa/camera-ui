@@ -3,6 +3,7 @@ name: Build camera-ui (composite)
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
