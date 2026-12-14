@@ -1,0 +1,606 @@
+package org.micam.lisa.camera
+
+import android.Manifest
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.util.Log
+import android.util.Size
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageButton
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.view.PreviewView
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import org.micam.lisa.config.LisaCameraConfig
+import org.micam.lisa.core.CameraCore
+import org.micam.lisa.core.CameraMode
+import org.micam.lisa.core.CapabilityProbe
+import org.micam.lisa.core.CamCapabilities
+import org.micam.lisa.core.CoreConfig
+import org.micam.lisa.core.PostProcess
+import org.micam.lisa.eis.EisNegotiator
+import org.micam.lisa.eis.SoftwareEisController
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.pow
+
+/**
+ * MiCam Lisa — AOSP camera app for Xiaomi 11 Lite 5G NE (`lisa`), Android 17.
+ *
+ * Thin UI over `camera-core` (capture pipeline) + `eis-engine`
+ * (stabilisation negotiation/fallback) + `device-lisa-config` (lens roles).
+ * Every feature is gated on the runtime HAL probe and degrades with an
+ * explicit reason instead of failing silently — see the feature matrix in
+ * `re-camera-app`.
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var previewView: PreviewView
+    private lateinit var eisBadge: TextView
+    private lateinit var shutterButton: Button
+    private lateinit var thumbnail: ImageButton
+    private lateinit var lensSpinner: Spinner
+    private lateinit var resSpinner: Spinner
+    private lateinit var manualPanel: View
+    private lateinit var isoSeek: SeekBar
+    private lateinit var shutterSeek: SeekBar
+    private lateinit var isoLabel: TextView
+    private lateinit var shutterLabel: TextView
+    private lateinit var eisToggle: CheckBox
+    private lateinit var torchToggle: CheckBox
+    private lateinit var watermarkToggle: CheckBox
+    private lateinit var voiceToggle: CheckBox
+    private lateinit var burstSpinner: Spinner
+    private lateinit var zoomSeek: SeekBar
+
+    private lateinit var core: CameraCore
+    private var eisController: SoftwareEisController? = null
+    private var recognizer: SpeechRecognizer? = null
+
+    private var capsByRole: Map<LisaCameraConfig.LensRole, CamCapabilities> = emptyMap()
+    private var currentRole: LisaCameraConfig.LensRole = LisaCameraConfig.LensRole.WIDE
+    private var currentMode: CameraMode = CameraMode.PHOTO
+    private var eisDecision: EisNegotiator.Decision? = null
+    private var lastSavedUri: Uri? = null
+    private var timelapseActive = false
+    private var panoramaFrames: List<File> = emptyList()
+
+    private val isoSteps = listOf(100, 200, 400, 800, 1600, 3200)
+    private val shutterStepsSec = listOf(0.001, 0.002, 0.004, 0.008, 0.016, 0.033, 0.066, 0.125, 0.25, 0.5, 1.0, 2.0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        core = CameraCore(applicationContext)
+        setContentView(R.layout.activity_main)
+        bindViews()
+        buildModeRow()
+        buildBurstSpinner()
+        wireControls()
+        if (hasCameraPermission()) {
+            startCamera()
+        } else {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
+                REQ_PERMISSIONS,
+            )
+        }
+        thumbnail.setOnClickListener { openLastCapture() }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_PERMISSIONS &&
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        ) {
+            startCamera()
+        } else {
+            Toast.makeText(this, R.string.permission_rationale, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stopTimelapse()
+        stopSoftwareEis()
+        recognizer?.cancel()
+    }
+
+    override fun onDestroy() {
+        core.unbindAll()
+        recognizer?.destroy()
+        super.onDestroy()
+    }
+
+    // -- setup ---------------------------------------------------------------
+
+    private fun bindViews() {
+        previewView = findViewById(R.id.previewView)
+        eisBadge = findViewById(R.id.eisBadge)
+        shutterButton = findViewById(R.id.shutterButton)
+        thumbnail = findViewById(R.id.thumbnail)
+        lensSpinner = findViewById(R.id.lensSpinner)
+        resSpinner = findViewById(R.id.resSpinner)
+        manualPanel = findViewById(R.id.manualPanel)
+        isoSeek = findViewById(R.id.isoSeek)
+        shutterSeek = findViewById(R.id.shutterSeek)
+        isoLabel = findViewById(R.id.isoLabel)
+        shutterLabel = findViewById(R.id.shutterLabel)
+        eisToggle = findViewById(R.id.eisToggle)
+        torchToggle = findViewById(R.id.torchToggle)
+        watermarkToggle = findViewById(R.id.watermarkToggle)
+        voiceToggle = findViewById(R.id.voiceToggle)
+        burstSpinner = findViewById(R.id.burstSpinner)
+        zoomSeek = findViewById(R.id.zoomSeek)
+        findViewById<Button>(R.id.capsButton).setOnClickListener { showCapabilitiesDialog() }
+    }
+
+    private fun buildModeRow() {
+        val row = findViewById<android.widget.LinearLayout>(R.id.modeRow)
+        CameraMode.entries.forEach { mode ->
+            val chip = Button(this).apply {
+                text = mode.label
+                textSize = 12f
+                setTextColor(if (mode == currentMode) Color.WHITE else Color.LTGRAY)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    if (mode == currentMode) Color.parseColor("#3F51B5") else Color.parseColor("#66000000"),
+                )
+                setOnClickListener {
+                    currentMode = mode
+                    buildModeRowHighlight(row)
+                    onModeChanged()
+                }
+                tag = mode
+            }
+            row.addView(chip)
+        }
+    }
+
+    private fun buildModeRowHighlight(row: android.widget.LinearLayout) {
+        for (i in 0 until row.childCount) {
+            val chip = row.getChildAt(i) as Button
+            val selected = chip.tag == currentMode
+            chip.setTextColor(if (selected) Color.WHITE else Color.LTGRAY)
+            chip.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                if (selected) Color.parseColor("#3F51B5") else Color.parseColor("#66000000"),
+            )
+        }
+    }
+
+    private fun buildBurstSpinner() {
+        val counts = listOf("1", "3", "5", "10")
+        burstSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, counts)
+    }
+
+    private fun wireControls() {
+        lensSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val label = lensSpinner.selectedItem?.toString() ?: return
+                currentRole = runCatching { LisaCameraConfig.LensRole.valueOf(label) }
+                    .getOrDefault(LisaCameraConfig.LensRole.WIDE)
+                populateResSpinner()
+                bindCurrent()
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        resSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = bindCurrent()
+            override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        eisToggle.setOnCheckedChangeListener { _, _ -> bindCurrent() }
+        torchToggle.setOnCheckedChangeListener { _, on -> core.setTorch(on) }
+        voiceToggle.setOnCheckedChangeListener { _, on ->
+            if (on) startVoiceShutter() else recognizer?.cancel()
+        }
+        shutterButton.setOnClickListener { onShutter() }
+        zoomSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) core.setZoom(0.6f * 10f.pow(p / 100f))
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+            override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+        })
+        val manualListener = object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) = updateManualLabels()
+            override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+            override fun onStopTrackingTouch(sb: SeekBar?) = bindCurrent()
+        }
+        isoSeek.setOnSeekBarChangeListener(manualListener)
+        shutterSeek.setOnSeekBarChangeListener(manualListener)
+    }
+
+    private fun hasCameraPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+
+    // -- probing / binding ---------------------------------------------------
+
+    private fun startCamera() {
+        val allCaps = CapabilityProbe.probeAll(this)
+        capsByRole = allCaps.associateBy { caps ->
+            LisaCameraConfig.classify(
+                focalLengthsMm = caps.focalLengthsMm,
+                minFocusDistanceM = caps.minFocusDistance,
+                facingBack = caps.facingBack,
+                maxPixelCount = (caps.maxJpegSize?.let { it.width.toLong() * it.height } ?: 0L) / 1_000_000,
+            )
+        }
+        if (capsByRole.isEmpty()) {
+            Toast.makeText(this, "No cameras advertised by this HAL", Toast.LENGTH_LONG).show()
+            return
+        }
+        currentRole = when {
+            LisaCameraConfig.LensRole.WIDE in capsByRole -> LisaCameraConfig.LensRole.WIDE
+            else -> capsByRole.keys.first()
+        }
+        val roles = capsByRole.keys.map { it.name }
+        lensSpinner.adapter =
+            ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, roles)
+        lensSpinner.setSelection(roles.indexOf(currentRole.name).coerceAtLeast(0))
+        populateResSpinner()
+        bindCurrent()
+    }
+
+    private fun currentCaps(): CamCapabilities? = capsByRole[currentRole]
+
+    private fun populateResSpinner() {
+        val caps = currentCaps() ?: return
+        val sizes = (caps.jpegSizes + caps.videoSizes).distinct()
+            .sortedByDescending { it.width.toLong() * it.height }
+            .take(8)
+        val labels = sizes.map { size ->
+            val mp = size.width.toLong() * size.height / 1_000_000
+            if (mp >= 60) "${size.width}×${size.height} (${mp}MP max)" else "${size.width}×${size.height}"
+        }
+        resSpinner.adapter =
+            ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        updateManualLabels()
+    }
+
+    private fun selectedSize(): Size? {
+        val caps = currentCaps() ?: return null
+        val sizes = (caps.jpegSizes + caps.videoSizes).distinct()
+            .sortedByDescending { it.width.toLong() * it.height }
+            .take(8)
+        return sizes.getOrNull(resSpinner.selectedItemPosition)
+    }
+
+    private fun bindCurrent() {
+        val caps = currentCaps() ?: return
+        val decision = EisNegotiator.decide(
+            userEnabled = eisToggle.isChecked,
+            advertisedStabModes = caps.videoStabilizationModes,
+            advertisedOisModes = caps.opticalStabilizationModes,
+        )
+        eisDecision = decision
+        val size = selectedSize()
+        val manual = currentMode == CameraMode.NIGHT || currentMode == CameraMode.PRO
+        manualPanel.visibility = if (manual && caps.manualSensorControl) View.VISIBLE else View.GONE
+        val config = CoreConfig(
+            cameraId = caps.cameraId,
+            facingBack = caps.facingBack,
+            mode = currentMode,
+            jpegWidth = size?.width,
+            jpegHeight = size?.height,
+            videoWidth = size?.width,
+            videoHeight = size?.height,
+            videoFps = if (currentMode == CameraMode.SLOW_MOTION) 120 else null,
+            videoStabilizationMode = decision.controlVideoStabilizationMode,
+            manualExposureNs = if (manual && caps.manualSensorControl) selectedExposureNs() else null,
+            manualIso = if (manual && caps.manualSensorControl) selectedIso() else null,
+            torchOn = torchToggle.isChecked,
+        )
+        stopSoftwareEis()
+        core.bind(
+            lifecycleOwner = this,
+            previewView = previewView,
+            config = config,
+            onReady = {
+                updateEisBadge(decision)
+                if (decision.path == EisNegotiator.Path.SOFTWARE_FALLBACK && eisToggle.isChecked) {
+                    startSoftwareEis()
+                }
+            },
+            onError = { Log.e(TAG, "bind failed", it) },
+        )
+    }
+
+    private fun onModeChanged() {
+        shutterButton.text = when (currentMode) {
+            CameraMode.VIDEO, CameraMode.SLOW_MOTION -> "REC"
+            CameraMode.TIMELAPSE -> "TL"
+            else -> "●"
+        }
+        bindCurrent()
+    }
+
+    // -- manual controls -----------------------------------------------------
+
+    private fun selectedIso(): Int {
+        val caps = currentCaps()
+        val range = caps?.isoRange
+        val allowed = isoSteps.filter { range == null || it in range }
+        return allowed.getOrElse(isoSeek.progress * allowed.size / 100) { allowed.lastOrNull() ?: 100 }
+    }
+
+    private fun selectedExposureNs(): Long {
+        val caps = currentCaps()
+        val range = caps?.exposureTimeRangeNs
+        val allowed = shutterStepsSec.filter { sec ->
+            range == null || (sec * 1e9).toLong() in range
+        }
+        val sec = allowed.getOrElse(shutterSeek.progress * allowed.size / 100) { allowed.lastOrNull() ?: 0.016 }
+        return (sec * 1e9).toLong()
+    }
+
+    private fun updateManualLabels() {
+        val caps = currentCaps() ?: return
+        if (!caps.manualSensorControl) {
+            isoLabel.text = "Manual sensor control not advertised on this HAL"
+            shutterLabel.text = ""
+            return
+        }
+        isoLabel.text = "ISO ${selectedIso()}"
+        shutterLabel.text = "Shutter ${"%.3f".format(selectedExposureNs() / 1e9)} s"
+    }
+
+    // -- shutter actions -----------------------------------------------------
+
+    private fun onShutter() {
+        when (currentMode) {
+            CameraMode.VIDEO -> toggleRecording()
+            CameraMode.SLOW_MOTION -> {
+                val caps = currentCaps()
+                if (caps != null && !caps.supportsHighSpeedVideo) {
+                    Toast.makeText(
+                        this,
+                        "High-speed (HSR/HFR) video not advertised on this HAL; recording standard video",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+                toggleRecording()
+            }
+            CameraMode.TIMELAPSE -> toggleTimelapse()
+            CameraMode.PANORAMA -> capturePanorama()
+            else -> capturePhoto()
+        }
+    }
+
+    private fun capturePhoto() {
+        val dir = File(cacheDir, "micam").apply { mkdirs() }
+        val file = File(dir, "IMG_${timestamp()}.jpg")
+        val watermark = if (watermarkToggle.isChecked) watermarkLines() else emptyList()
+        val burstCount = burstSpinner.selectedItem?.toString()?.toIntOrNull() ?: 1
+        if (burstCount > 1) {
+            core.takeBurst(burstCount, dir, "IMG_${timestamp()}") { saved ->
+                if (saved != null) publishImage(saved)
+            }
+            return
+        }
+        core.takePhoto(
+            file = file,
+            watermarkLines = watermark,
+            portraitBlur = currentMode == CameraMode.PORTRAIT,
+        ) { saved ->
+            if (saved != null) publishImage(saved)
+            else Toast.makeText(this, "Capture failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun toggleRecording() {
+        if (core.isRecording) {
+            core.stopRecording()
+            shutterButton.text = "REC"
+            if (eisDecision?.path == EisNegotiator.Path.SOFTWARE_FALLBACK) {
+                // Keep SW EIS running for preview; it also stops on pause/unbind.
+            }
+            return
+        }
+        val dir = File(cacheDir, "micam").apply { mkdirs() }
+        val file = File(dir, "VID_${timestamp()}.mp4")
+        core.startRecording(file, withAudio = true) { event ->
+            if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
+                runOnUiThread {
+                    shutterButton.text = "REC"
+                    val uri = MediaStoreSaver.saveVideo(this, file, file.name)
+                    if (uri != null) onPublished(uri)
+                    else Toast.makeText(this, "Video saved to app cache (MediaStore failed)", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        shutterButton.text = "■"
+    }
+
+    private fun toggleTimelapse() {
+        if (timelapseActive) {
+            stopTimelapse()
+            return
+        }
+        timelapseActive = true
+        shutterButton.text = "■"
+        val dir = File(cacheDir, "micam/timelapse_${timestamp()}").apply { mkdirs() }
+        core.startTimelapse(intervalMs = 1000, dir = dir, prefix = "TL") { saved ->
+            if (saved != null) publishImage(saved)
+        }
+        Toast.makeText(this, "Time-lapse running (1 fps) — tap again to stop", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopTimelapse() {
+        if (!timelapseActive) return
+        timelapseActive = false
+        core.stopTimelapse()
+        shutterButton.text = "●"
+    }
+
+    private fun capturePanorama() {
+        val dir = File(cacheDir, "micam").apply { mkdirs() }
+        Toast.makeText(this, "Panorama: hold steady, capturing 4 frames…", Toast.LENGTH_LONG).show()
+        core.capturePanoramaFrames(
+            frameCount = 4, dir = dir, prefix = "PANO_${timestamp()}",
+            onProgress = { done, total -> eisBadge.text = "Pano $done/$total" },
+        ) { frames ->
+            panoramaFrames = frames
+            val out = File(dir, "PANO_${timestamp()}_stitched.jpg")
+            val ok = PostProcess.stitchHorizontal(frames, out)
+            if (ok) publishImage(out)
+            else Toast.makeText(this, "Panorama stitch failed (experimental naive stitcher)", Toast.LENGTH_LONG).show()
+            bindCurrent()
+        }
+    }
+
+    // -- publishing ----------------------------------------------------------
+
+    private fun publishImage(file: File) {
+        val uri = MediaStoreSaver.saveImage(this, file, file.name)
+        if (uri != null) onPublished(uri)
+        else Toast.makeText(this, "Saved to app cache (MediaStore failed): ${file.name}", Toast.LENGTH_LONG).show()
+    }
+
+    private fun onPublished(uri: Uri) {
+        lastSavedUri = uri
+        runOnUiThread {
+            thumbnail.setImageURI(uri)
+            Toast.makeText(this, "Saved to DCIM/MiCamLisa", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openLastCapture() {
+        val uri = lastSavedUri ?: return
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, contentResolver.getType(uri) ?: "image/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    // -- EIS -----------------------------------------------------------------
+
+    private fun updateEisBadge(decision: EisNegotiator.Decision) {
+        val label = when (decision.path) {
+            EisNegotiator.Path.HARDWARE_ON -> "HW EIS ON"
+            EisNegotiator.Path.HARDWARE_PREVIEW -> "HW PREVIEW EIS"
+            EisNegotiator.Path.SOFTWARE_FALLBACK -> "SW EIS (fallback)"
+            EisNegotiator.Path.UNAVAILABLE -> "EIS OFF"
+        }
+        eisBadge.text = "$label · ${decision.reason}"
+        Log.i("EisEngine", "decision=$decision")
+    }
+
+    private fun startSoftwareEis() {
+        val logDir = File(filesDir, "eis_logs").apply { mkdirs() }
+        val csv = File(logDir, "sw-eis-${timestamp()}.csv")
+        eisController = SoftwareEisController(this) { sample ->
+            // Preview compensation: translate the viewfinder by the residual
+            // jitter. Small, clamped angles (see eis-engine EisMath).
+            val scale = previewView.width.coerceAtLeast(1) / 3.0
+            previewView.translationX = (sample.yawRad * scale).toFloat()
+            previewView.translationY = (sample.pitchRad * scale).toFloat()
+            previewView.rotation = (sample.rollRad * 180.0 / Math.PI).toFloat()
+        }.also { it.start(csv) }
+        if (eisController?.isAvailable != true) {
+            eisBadge.text = "EIS unavailable (no gyro sensor)"
+        }
+    }
+
+    private fun stopSoftwareEis() {
+        eisController?.stop()
+        eisController = null
+        previewView.translationX = 0f
+        previewView.translationY = 0f
+        previewView.rotation = 0f
+    }
+
+    // -- voice shutter ---------------------------------------------------------
+
+    private fun startVoiceShutter() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Speech recognizer unavailable on this ROM", Toast.LENGTH_LONG).show()
+            voiceToggle.isChecked = false
+            return
+        }
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onResults(results: Bundle?) {
+                    val texts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    if (texts.orEmpty().any { it.contains("cheese", true) || it.contains("capture", true) }) {
+                        onShutter()
+                    }
+                    if (voiceToggle.isChecked) startListening(intent())
+                }
+                override fun onError(error: Int) {
+                    if (voiceToggle.isChecked) startListening(intent())
+                }
+                override fun onReadyForSpeech(p: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rms: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onPartialResults(partial: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            startListening(intent())
+        }
+    }
+
+    private fun intent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+    }
+
+    // -- capabilities dialog ---------------------------------------------------
+
+    private fun showCapabilitiesDialog() {
+        val dump = buildString {
+            append("MiCam Lisa HAL probe (${Build.MODEL})\n\n")
+            capsByRole.values.forEach { append(it.toString()).append("\n\n") }
+            append("EIS decision: ${eisDecision?.toString() ?: "n/a"}\n")
+            append("Expected (device-lisa-config): ${LisaCameraConfig.Expectation.mainMp}MP main, " +
+                "OIS hw=${LisaCameraConfig.Expectation.oisHardwarePresent}, " +
+                "SuperEIS public=${LisaCameraConfig.Expectation.superEisPubliclySelectable}\n")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("HAL capabilities")
+            .setMessage(dump)
+            .setPositiveButton("Save dump") { _, _ ->
+                val file = File(filesDir, "hal-dump-${timestamp()}.txt")
+                file.writeText(dump)
+                Toast.makeText(this, "Saved ${file.absolutePath}", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    // -- helpers ---------------------------------------------------------------
+
+    private fun watermarkLines(): List<String> = listOf(
+        "MiCam Lisa · ${Build.MODEL}",
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()),
+    )
+
+    private fun timestamp(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+
+    private companion object {
+        const val TAG = "MiCamLisa"
+        const val REQ_PERMISSIONS = 42
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MiCam Lisa</string>
+    <string name="permission_rationale">Camera and microphone access are required to take photos and record video.</string>
+</resources>
