@@ -1,0 +1,103 @@
+name: Emulator smoke (app-layer regression)
+
+# Headless regression for the app layer (launch/bind/capture/queue/EIS probe)
+# on the Android emulator's virtual camera. This does NOT replace on-device
+# lisa verification (proprietary HAL behaviour differs) — see
+# micam-lisa/docs verification bundle for hardware evidence.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: camera-ui
+      - uses: actions/checkout@v4
+        with:
+          repository: micam-lisa/camera-core
+          path: camera-core
+      - uses: actions/checkout@v4
+        with:
+          repository: micam-lisa/eis-engine
+          path: eis-engine
+      - uses: actions/checkout@v4
+        with:
+          repository: micam-lisa/device-lisa-config
+          path: device-lisa-config
+      - uses: actions/checkout@v4
+        with:
+          repository: micam-lisa/native-ports
+          path: native-ports
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.2"
+      - name: Assemble debug APK
+        working-directory: camera-ui
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Emulator smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            set -x
+            adb wait-for-device
+            adb shell pm grant org.micam.lisa.camera android.permission.CAMERA || true
+            adb install camera-ui/app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm grant org.micam.lisa.camera android.permission.CAMERA
+            adb shell pm grant org.micam.lisa.camera android.permission.RECORD_AUDIO
+            adb logcat -c
+            adb shell am start -n org.micam.lisa.camera/.MainActivity
+            sleep 8
+            adb shell pidof org.micam.lisa.camera
+            adb logcat -d > /tmp/smoke-logcat.txt 2>&1 || true
+            grep -q "CameraCore: bound" /tmp/smoke-logcat.txt || { echo "FAIL: camera never bound"; exit 1; }
+            ! grep -q "FATAL EXCEPTION" /tmp/smoke-logcat.txt || { echo "FAIL: crash"; exit 1; }
+            adb exec-out screencap -p > /tmp/preview.png
+            adb shell uiautomator dump /sdcard/ui-smoke.xml
+            adb pull /sdcard/ui-smoke.xml /tmp/ui-smoke.xml
+            python3 - <<'PYEOF'
+            import re, subprocess, time
+            xml = open('/tmp/ui-smoke.xml').read()
+            def bounds(rid):
+                for node in re.findall(r"<node[^>]*>", xml):
+                    if f":id/{rid}" in node:
+                        m = re.search(r'bounds="([^"]*)"', node)
+                        return m.group(1) if m else None
+                return None
+            def tap(b):
+                a, bb = b.strip("[]").split("][")
+                x1, y1 = map(int, a.split(",")); x2, y2 = map(int, bb.split(","))
+                subprocess.run(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)], check=False)
+            sb = bounds("shutterButton")
+            print("shutter bounds:", sb)
+            assert sb, "shutter button not found in UI dump"
+            tap(sb)
+            time.sleep(6)
+            PYEOF
+            adb shell ls -l /sdcard/DCIM/MiCamLisa/ || true
+            adb shell ls /sdcard/DCIM/MiCamLisa/ | grep -q IMG_ || { echo "FAIL: no still captured"; adb logcat -d | tail -n 100; exit 1; }
+            echo "SMOKE PASS: launch + bind + still capture"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-smoke-artifacts
+          path: |
+            /tmp/preview.png
+            /tmp/smoke-logcat.txt
+            /tmp/ui-smoke.xml

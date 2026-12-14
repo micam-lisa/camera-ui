@@ -36,7 +36,7 @@ jobs:
           gradle-version: "8.14.2"
       - name: Assemble debug APK (composite build)
         working-directory: camera-ui
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle :app:lintDebug :app:assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: camera-ui-debug-apk
