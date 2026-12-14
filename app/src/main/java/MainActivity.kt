@@ -35,6 +35,7 @@ import org.micam.lisa.core.CamCapabilities
 import org.micam.lisa.core.ColorFilter
 import org.micam.lisa.core.CoreConfig
 import org.micam.lisa.core.PostProcess
+import org.micam.lisa.core.PostProcess
 import org.micam.lisa.eis.EisNegotiator
 import org.micam.lisa.eis.SoftwareEisController
 import java.io.File
@@ -83,6 +84,7 @@ class MainActivity : AppCompatActivity() {
     private var lastSavedUri: Uri? = null
     private var timelapseActive = false
     private var currentFilter: ColorFilter = ColorFilter.NONE
+    private var docMode: Int = 0 // 0=off, 1=enhance, 2=binary
     private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingBind: Runnable? = null
     private var panoramaFrames: List<File> = emptyList()
@@ -217,6 +219,15 @@ class MainActivity : AppCompatActivity() {
             if (on) startVoiceShutter() else recognizer?.cancel()
         }
         shutterButton.setOnClickListener { onShutter() }
+        findViewById<Button>(R.id.docButton).setOnClickListener { view ->
+            docMode = (docMode + 1) % 3
+            (view as Button).text = "Doc: " + when (docMode) {
+                1 -> "Enhance"; 2 -> "Binary"; else -> "Off"
+            }
+        }
+        core.onBarcode = { code ->
+            runOnUiThread { eisBadge.text = "Code: $code" }
+        }
         findViewById<Button>(R.id.filterButton).setOnClickListener { view ->
             val next = ColorFilter.entries[(currentFilter.ordinal + 1) % ColorFilter.entries.size]
             currentFilter = next
@@ -389,6 +400,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onShutter() {
         when (currentMode) {
+            CameraMode.BARCODE -> Toast.makeText(this, "Scan mode: point at a code (live)", Toast.LENGTH_SHORT).show()
             CameraMode.VIDEO -> toggleRecording()
             CameraMode.SLOW_MOTION -> {
                 val caps = currentCaps()
@@ -416,7 +428,12 @@ class MainActivity : AppCompatActivity() {
             core.takeBurst(burstCount, dir, "IMG_${timestamp()}") { saved ->
                 if (saved != null) {
                     if (currentFilter != ColorFilter.NONE) {
-                        org.micam.lisa.core.PostProcess.applyColorFilter(saved, currentFilter)
+                        PostProcess.applyColorFilter(saved, currentFilter)
+                    }
+                    if (docMode != 0) {
+                        PostProcess.applyDocumentEnhance(
+                            saved, threshold = if (docMode == 2) 128 else null,
+                        )
                     }
                     publishImage(saved)
                 }
@@ -429,6 +446,11 @@ class MainActivity : AppCompatActivity() {
             portraitBlur = currentMode == CameraMode.PORTRAIT,
             colorFilter = currentFilter,
         ) { saved ->
+            if (saved != null && docMode != 0) {
+                PostProcess.applyDocumentEnhance(
+                    saved, threshold = if (docMode == 2) 128 else null,
+                )
+            }
             if (saved != null) publishImage(saved)
             else Toast.makeText(this, "Capture failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()
         }
