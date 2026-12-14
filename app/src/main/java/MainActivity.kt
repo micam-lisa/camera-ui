@@ -35,7 +35,6 @@ import org.micam.lisa.core.CamCapabilities
 import org.micam.lisa.core.ColorFilter
 import org.micam.lisa.core.CoreConfig
 import org.micam.lisa.core.PostProcess
-import org.micam.lisa.core.PostProcess
 import org.micam.lisa.eis.EisNegotiator
 import org.micam.lisa.eis.SoftwareEisController
 import java.io.File
