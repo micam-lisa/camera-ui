@@ -32,6 +32,7 @@ import org.micam.lisa.core.CameraCore
 import org.micam.lisa.core.CameraMode
 import org.micam.lisa.core.CapabilityProbe
 import org.micam.lisa.core.CamCapabilities
+import org.micam.lisa.core.ColorFilter
 import org.micam.lisa.core.CoreConfig
 import org.micam.lisa.core.PostProcess
 import org.micam.lisa.eis.EisNegotiator
@@ -81,6 +82,9 @@ class MainActivity : AppCompatActivity() {
     private var eisDecision: EisNegotiator.Decision? = null
     private var lastSavedUri: Uri? = null
     private var timelapseActive = false
+    private var currentFilter: ColorFilter = ColorFilter.NONE
+    private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingBind: Runnable? = null
     private var panoramaFrames: List<File> = emptyList()
 
     private val isoSteps = listOf(100, 200, 400, 800, 1600, 3200)
@@ -199,20 +203,25 @@ class MainActivity : AppCompatActivity() {
                 currentRole = runCatching { LisaCameraConfig.LensRole.valueOf(label) }
                     .getOrDefault(LisaCameraConfig.LensRole.WIDE)
                 populateResSpinner()
-                bindCurrent()
+                scheduleBind()
             }
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
         resSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = bindCurrent()
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = scheduleBind()
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
         }
-        eisToggle.setOnCheckedChangeListener { _, _ -> bindCurrent() }
+        eisToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         torchToggle.setOnCheckedChangeListener { _, on -> core.setTorch(on) }
         voiceToggle.setOnCheckedChangeListener { _, on ->
             if (on) startVoiceShutter() else recognizer?.cancel()
         }
         shutterButton.setOnClickListener { onShutter() }
+        findViewById<Button>(R.id.filterButton).setOnClickListener { view ->
+            val next = ColorFilter.entries[(currentFilter.ordinal + 1) % ColorFilter.entries.size]
+            currentFilter = next
+            (view as Button).text = "Filter: ${next.label}"
+        }
         zoomSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                 if (fromUser) core.setZoom(0.6f * 10f.pow(p / 100f))
@@ -223,7 +232,7 @@ class MainActivity : AppCompatActivity() {
         val manualListener = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) = updateManualLabels()
             override fun onStartTrackingTouch(sb: SeekBar?) = Unit
-            override fun onStopTrackingTouch(sb: SeekBar?) = bindCurrent()
+            override fun onStopTrackingTouch(sb: SeekBar?) = scheduleBind()
         }
         isoSeek.setOnSeekBarChangeListener(manualListener)
         shutterSeek.setOnSeekBarChangeListener(manualListener)
@@ -285,6 +294,18 @@ class MainActivity : AppCompatActivity() {
         return sizes.getOrNull(resSpinner.selectedItemPosition)
     }
 
+    /**
+     * Debounced rebind: spinner/mode/manual storms collapsed into one bind
+     * (verification bundle showed rapid CONNECT/DISCONNECT churn). Captures
+     * issued meanwhile are queued safely by camera-core's CaptureQueue.
+     */
+    private fun scheduleBind() {
+        pendingBind?.let { bindHandler.removeCallbacks(it) }
+        val r = Runnable { bindCurrent() }
+        pendingBind = r
+        bindHandler.postDelayed(r, 300)
+    }
+
     private fun bindCurrent() {
         val caps = currentCaps() ?: return
         val decision = EisNegotiator.decide(
@@ -331,7 +352,7 @@ class MainActivity : AppCompatActivity() {
             CameraMode.TIMELAPSE -> "TL"
             else -> "●"
         }
-        bindCurrent()
+        scheduleBind()
     }
 
     // -- manual controls -----------------------------------------------------
@@ -393,7 +414,12 @@ class MainActivity : AppCompatActivity() {
         val burstCount = burstSpinner.selectedItem?.toString()?.toIntOrNull() ?: 1
         if (burstCount > 1) {
             core.takeBurst(burstCount, dir, "IMG_${timestamp()}") { saved ->
-                if (saved != null) publishImage(saved)
+                if (saved != null) {
+                    if (currentFilter != ColorFilter.NONE) {
+                        org.micam.lisa.core.PostProcess.applyColorFilter(saved, currentFilter)
+                    }
+                    publishImage(saved)
+                }
             }
             return
         }
@@ -401,6 +427,7 @@ class MainActivity : AppCompatActivity() {
             file = file,
             watermarkLines = watermark,
             portraitBlur = currentMode == CameraMode.PORTRAIT,
+            colorFilter = currentFilter,
         ) { saved ->
             if (saved != null) publishImage(saved)
             else Toast.makeText(this, "Capture failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()

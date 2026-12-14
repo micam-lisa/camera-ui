@@ -159,6 +159,13 @@
                 android:layout_marginStart="12dp"
                 android:text="Voice"
                 android:textColor="@android:color/white" />
+
+            <Button
+                android:id="@+id/filterButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="Filter: Off" />
         </LinearLayout>
 
         <LinearLayout
