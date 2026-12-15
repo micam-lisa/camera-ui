@@ -350,8 +350,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun wireControls() {
+        var lastLensPos = -1
         lensSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (pos == lastLensPos) return
+                lastLensPos = pos
                 val label = lensSpinner.selectedItem?.toString() ?: return
                 currentRole = runCatching { LisaCameraConfig.LensRole.valueOf(label) }
                     .getOrDefault(LisaCameraConfig.LensRole.WIDE)
