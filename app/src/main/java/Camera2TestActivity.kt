@@ -128,7 +128,7 @@ class Camera2TestActivity : AppCompatActivity() {
                         log("BIND eis0=FAIL ${e.message}")
                         finish()
                     })
-                }, 3500)
+                }, 6000)
             }
         }, onError = { e ->
             log("BIND eis1=FAIL ${e.message}")
