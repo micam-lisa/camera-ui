@@ -23,6 +23,7 @@
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -40,5 +41,23 @@
             android:name=".Camera2TestActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <!-- adb command surface: broadcast-driven control (see AdbControl.kt). -->
+        <receiver
+            android:name=".AdbControlReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.micam.lisa.camera.CAPTURE" />
+                <action android:name="org.micam.lisa.camera.VIDEO" />
+                <action android:name="org.micam.lisa.camera.MODE" />
+                <action android:name="org.micam.lisa.camera.EIS" />
+                <action android:name="org.micam.lisa.camera.TORCH" />
+                <action android:name="org.micam.lisa.camera.FILTER" />
+                <action android:name="org.micam.lisa.camera.DOC" />
+                <action android:name="org.micam.lisa.camera.STATUS" />
+                <action android:name="org.micam.lisa.camera.QUIT" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

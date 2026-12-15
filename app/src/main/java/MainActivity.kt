@@ -75,6 +75,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var voiceToggle: CheckBox
     private lateinit var burstSpinner: Spinner
     private lateinit var zoomSeek: SeekBar
+    private lateinit var filterButton: Button
+    private lateinit var docButton: Button
 
     private lateinit var core: CameraCore
     private var eisController: SoftwareEisController? = null
@@ -123,6 +125,64 @@ class MainActivity : AppCompatActivity() {
             )
         }
         thumbnail.setOnClickListener { openLastCapture() }
+        ControlBus.attach(this)
+        // adb command surface: extras on the launching intent + anything
+        // queued by AdbControlReceiver while we were not running.
+        intent?.extras?.takeIf { it.containsKey("cmd") }?.let { ControlBus.dispatch(Bundle(it)) }
+        ControlBus.drainPending(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.extras?.takeIf { it.containsKey("cmd") }?.let {
+            handleControl(Bundle(it))
+        }
+    }
+
+    /**
+     * adb command handler (see AdbControl.kt for the command set).
+     * Called on the main thread from ControlBus / onNewIntent.
+     */
+    fun handleControl(extras: android.os.Bundle) {
+        val cmd = extras.getString("cmd") ?: "status"
+        Log.i("AdbControl", "cmd=$cmd modeExtra=${extras.getString("mode")} on=${extras.getBoolean("on")}")
+        when (cmd.lowercase()) {
+            "capture" -> onShutter()
+            "video", "video_toggle", "record" -> toggleRecording()
+            "mode" -> {
+                val name = extras.getString("mode")?.uppercase()
+                val mode = CameraMode.entries.firstOrNull { it.name == name }
+                if (mode != null) {
+                    currentMode = mode
+                    buildModeRowHighlight(findViewById(R.id.modeRow))
+                    onModeChanged()
+                    Log.i("AdbControl", "mode=$name")
+                } else {
+                    Log.w("AdbControl", "unknown mode=$name (valid: ${CameraMode.entries.joinToString { it.name }})")
+                }
+            }
+            "eis" -> {
+                eisToggle.isChecked = extras.getBoolean("on", eisToggle.isChecked)
+                Log.i("AdbControl", "eis=${eisToggle.isChecked}")
+            }
+            "torch" -> {
+                torchToggle.isChecked = extras.getBoolean("on", torchToggle.isChecked)
+                Log.i("AdbControl", "torch=${torchToggle.isChecked}")
+            }
+            "filter" -> filterButton.performClick()
+            "doc" -> docButton.performClick()
+            "status" -> {
+                Log.i(
+                    "AdbControl",
+                    "status mode=$currentMode eis=${eisToggle.isChecked} decision=${eisDecision?.path} " +
+                        "recording=${core.isRecording} roles=${capsByRole.keys} filter=$currentFilter doc=$docMode",
+                )
+                eisBadge.text = "adb status logged (logcat -s AdbControl)"
+            }
+            "quit", "finish" -> finish()
+            else -> Log.w("AdbControl", "unknown cmd=$cmd")
+        }
     }
 
     override fun onRequestPermissionsResult(
@@ -148,6 +208,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ControlBus.detach(this)
         core.unbindAll()
         recognizer?.destroy()
         super.onDestroy()
@@ -173,6 +234,8 @@ class MainActivity : AppCompatActivity() {
         voiceToggle = findViewById(R.id.voiceToggle)
         burstSpinner = findViewById(R.id.burstSpinner)
         zoomSeek = findViewById(R.id.zoomSeek)
+        filterButton = findViewById(R.id.filterButton)
+        docButton = findViewById(R.id.docButton)
         hdrToggle = findViewById(R.id.hdrToggle)
         smileToggle = findViewById(R.id.smileToggle)
         beautyToggle = findViewById(R.id.beautyToggle)
@@ -268,7 +331,7 @@ class MainActivity : AppCompatActivity() {
         // Sane Night/Pro manual defaults (slider 0 = 1ms/ISO100 hangs/dark):
         isoSeek.progress = 50      // mid ISO
         shutterSeek.progress = 70  // long-ish exposure end
-        findViewById<Button>(R.id.docButton).setOnClickListener { view ->
+        docButton.setOnClickListener { view ->
             docMode = (docMode + 1) % 3
             (view as Button).text = "Doc: " + when (docMode) {
                 1 -> "Enhance"; 2 -> "Binary"; else -> "Off"
@@ -277,7 +340,7 @@ class MainActivity : AppCompatActivity() {
         core.onBarcode = { code ->
             runOnUiThread { eisBadge.text = "Code: $code" }
         }
-        findViewById<Button>(R.id.filterButton).setOnClickListener { view ->
+        filterButton.setOnClickListener { view ->
             val next = ColorFilter.entries[(currentFilter.ordinal + 1) % ColorFilter.entries.size]
             currentFilter = next
             (view as Button).text = "Filter: ${next.label}"
