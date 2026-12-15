@@ -22,6 +22,9 @@ import java.io.File
  * Results are logged as `RESULT <step>=PASS|FAIL ...` under tag Camera2Test.
  * Output files land in cacheDir/cameratest/ (pull with run-as).
  */
+// Harness requires CAMERA granted via pm grant (documented above); CameraCore.bind
+// itself guards and reports denial via onError -> logged FAIL.
+@android.annotation.SuppressLint("MissingPermission")
 class Camera2TestActivity : AppCompatActivity() {
 
     private lateinit var core: CameraCore
