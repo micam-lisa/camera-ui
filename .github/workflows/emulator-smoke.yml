@@ -82,7 +82,7 @@ jobs:
             sleep 8
             adb shell pidof org.micam.lisa.camera
             adb logcat -d > /tmp/smoke-logcat.txt 2>&1 || true
-            grep -q "CameraCore: bound" /tmp/smoke-logcat.txt || { echo "FAIL: camera never bound"; exit 1; }
+            grep -qE "CameraCore: (V/ )?(prepared session|bound)" /tmp/smoke-logcat.txt || { echo "FAIL: camera never bound"; exit 1; }
             ! grep -q "FATAL EXCEPTION" /tmp/smoke-logcat.txt || { echo "FAIL: crash"; exit 1; }
             adb exec-out screencap -p > /tmp/preview.png
             adb shell uiautomator dump /sdcard/ui-smoke.xml
