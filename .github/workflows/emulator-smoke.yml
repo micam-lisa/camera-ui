@@ -4,10 +4,13 @@ name: Emulator smoke (app-layer regression)
 # on the Android emulator's virtual camera. This does NOT replace on-device
 # lisa verification (proprietary HAL behaviour differs) — see
 # micam-lisa/docs verification bundle for hardware evidence.
+#
+# MANUAL ONLY: three consecutive boot timeouts on GitHub-hosted ubuntu
+# runners (2026-12-14/15, ~11 min each, even with KVM udev + swiftshader).
+# Push gates remain build/lint/unit-test workflows (green). Re-enable push
+# triggers once an emulator image/runner that boots reliably is identified.
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
