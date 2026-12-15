@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity() {
     private var lastFace: FloatArray? = null // l,t,r,b fractions
     private var lastSmileTriggerMs = 0L
     private var clonePlate: File? = null
+    private var forceSwEis: Boolean = false
     private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingBind: Runnable? = null
     private var panoramaFrames: List<File> = emptyList()
@@ -199,6 +200,12 @@ class MainActivity : AppCompatActivity() {
             "heic" -> setToggle(heicToggle, extras)
             "hdr" -> setToggle(hdrToggle, extras)
             "doc" -> docButton.performClick()
+            "sw" -> {
+                forceSwEis = if (extras.containsKey("on")) extras.getBoolean("on") else !forceSwEis
+                if (!eisToggle.isChecked) eisToggle.isChecked = true
+                Log.i("AdbControl", "forceSwEis=$forceSwEis")
+                scheduleBind()
+            }
             "verbose" -> {
                 val on = if (extras.containsKey("on")) extras.getBoolean("on")
                 else !org.micam.lisa.core.VerboseLog.enabled
@@ -493,11 +500,24 @@ class MainActivity : AppCompatActivity() {
             PackageManager.PERMISSION_GRANTED
         ) return
         val caps = currentCaps() ?: return
-        val decision = EisNegotiator.decide(
+        val negotiated = EisNegotiator.decide(
             userEnabled = eisToggle.isChecked,
             advertisedStabModes = caps.videoStabilizationModes,
             advertisedOisModes = caps.opticalStabilizationModes,
         )
+        val decision = if (forceSwEis && eisToggle.isChecked) {
+            // adb-forced software fallback (verification of the SW path on
+            // hardware whose HAL advertises HW EIS). See EisNegotiator docs.
+            val d = negotiated.copy(
+                path = EisNegotiator.Path.SOFTWARE_FALLBACK,
+                controlVideoStabilizationMode = EisNegotiator.STAB_OFF,
+                reason = "forced SW fallback via adb cmd sw (HW available: ${negotiated.path})",
+            )
+            Log.i("AdbControl", "forceSwEis override: $d")
+            d
+        } else {
+            negotiated
+        }
         eisDecision = decision
         val size = selectedSize()
         val manual = currentMode == CameraMode.NIGHT || currentMode == CameraMode.PRO ||
