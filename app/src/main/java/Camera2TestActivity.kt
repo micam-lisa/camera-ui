@@ -66,6 +66,13 @@ class Camera2TestActivity : AppCompatActivity() {
 
     private fun runSequence() {
         val dir = File(cacheDir, "cameratest").apply { mkdirs() }
+        // Exercise analyzer attach paths (barcode + face) without subjects:
+        // session must configure with analysis readers and not crash.
+        core.faceAnalysisEnabled = true
+        core.onFace = { rect, smile, _, _ ->
+            log("FACE rect=$rect smile=$smile")
+        }
+        core.onBarcode = { code -> log("BARCODE $code") }
         log("STARTUP bind still+eis1")
         core.bind(this, textureView, stillConfig(eisMode = 1), onReady = {
             log("BIND eis1=PASS")
@@ -87,8 +94,21 @@ class Camera2TestActivity : AppCompatActivity() {
                         core.takePhoto(still0) { s0 ->
                             log("STILL eis0=${if (s0 != null && s0.exists() && s0.length() > 0) "PASS size=" + s0.length() else "FAIL"}")
                             log("SEQUENCE DONE")
-                            core.unbindAll()
-                            finish()
+                            // Phase 2: BARCODE mode session (analysis reader attach).
+                            core.bind(this@Camera2TestActivity, textureView,
+                                stillConfig(eisMode = 1).copy(mode = org.micam.lisa.core.CameraMode.BARCODE),
+                                onReady = {
+                                    log("BIND barcode=PASS")
+                                    log("SEQUENCE DONE")
+                                    core.unbindAll()
+                                    finish()
+                                },
+                                onError = { e ->
+                                    log("BIND barcode=FAIL ${e.message}")
+                                    log("SEQUENCE DONE")
+                                    core.unbindAll()
+                                    finish()
+                                })
                         }
                     }, onError = { e ->
                         log("BIND eis0=FAIL ${e.message}")
