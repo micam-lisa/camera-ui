@@ -1021,7 +1021,7 @@ class MainActivity : AppCompatActivity() {
     )
 
     private fun timestamp(): String =
-        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
     private companion object {
         const val TAG = "MiCamLisa"
