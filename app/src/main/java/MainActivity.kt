@@ -472,9 +472,12 @@ class MainActivity : AppCompatActivity() {
             previewView = previewView,
             config = config,
             onReady = {
-                updateEisBadge(decision)
-                if (decision.path == EisNegotiator.Path.SOFTWARE_FALLBACK && eisToggle.isChecked) {
-                    startSoftwareEis()
+                // Camera2 callbacks arrive on the camera thread; hop for UI.
+                runOnUiThread {
+                    updateEisBadge(decision)
+                    if (decision.path == EisNegotiator.Path.SOFTWARE_FALLBACK && eisToggle.isChecked) {
+                        startSoftwareEis()
+                    }
                 }
             },
             onError = { Log.e(TAG, "bind failed", it) },

@@ -16,6 +16,7 @@ import java.io.File
 object MediaStoreSaver {
 
     fun saveImage(context: Context, file: File, displayName: String): Uri? {
+        if (!file.exists() || file.length() == 0L) return null
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -39,6 +40,7 @@ object MediaStoreSaver {
     }
 
     fun saveVideo(context: Context, file: File, displayName: String): Uri? {
+        if (!file.exists() || file.length() == 0L) return null
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
