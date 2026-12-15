@@ -111,6 +111,7 @@ class MainActivity : AppCompatActivity() {
     private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingBind: Runnable? = null
     private var panoramaFrames: List<File> = emptyList()
+    private val timelapseFrames = mutableListOf<File>()
 
     private val isoSteps = listOf(100, 200, 400, 800, 1600, 3200)
     private val shutterStepsSec = listOf(0.001, 0.002, 0.004, 0.008, 0.016, 0.033, 0.066, 0.125, 0.25, 0.5, 1.0, 2.0)
@@ -770,8 +771,12 @@ class MainActivity : AppCompatActivity() {
         timelapseActive = true
         shutterButton.text = "■"
         val dir = File(cacheDir, "micam/timelapse_${timestamp()}").apply { mkdirs() }
+        timelapseFrames.clear()
         core.startTimelapse(intervalMs = 1000, dir = dir, prefix = "TL") { saved ->
-            if (saved != null) publishImage(saved)
+            if (saved != null) {
+                timelapseFrames.add(saved)
+                publishImage(saved)
+            }
         }
         Toast.makeText(this, "Time-lapse running (1 fps) — tap again to stop", Toast.LENGTH_SHORT).show()
     }
@@ -781,6 +786,20 @@ class MainActivity : AppCompatActivity() {
         timelapseActive = false
         core.stopTimelapse()
         shutterButton.text = "●"
+        if (timelapseFrames.size >= 2) {
+            val out = File(cacheDir, "micam/VID_${timestamp()}_timelapse.mp4")
+            val frames = timelapseFrames.toList()
+            timelapseFrames.clear()
+            core.muxTimelapseAsync(frames, out) { muxed ->
+                if (muxed != null) {
+                    val uri = MediaStoreSaver.saveVideo(this, muxed, muxed.name)
+                    if (uri != null) onPublished(uri)
+                    Log.i("AdbControl", "timelapse muxed -> ${muxed.name} (${muxed.length()}B, ${frames.size} frames)")
+                } else {
+                    Log.w("AdbControl", "timelapse mux failed (${frames.size} frames kept as stills)")
+                }
+            }
+        }
     }
 
     private fun captureMotionPhoto(dir: File) {
