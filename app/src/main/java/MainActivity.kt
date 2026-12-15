@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
     private var lastSmileTriggerMs = 0L
     private var clonePlate: File? = null
     private var forceSwEis: Boolean = false
+    private var freezeClip: File? = null
     private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingBind: Runnable? = null
     private var panoramaFrames: List<File> = emptyList()
@@ -323,7 +324,7 @@ class MainActivity : AppCompatActivity() {
         val displayOrder = listOf(
             CameraMode.PRO, CameraMode.VIDEO, CameraMode.PHOTO, CameraMode.PORTRAIT,
             CameraMode.NIGHT, CameraMode.PANORAMA, CameraMode.SLOW_MOTION,
-            CameraMode.TIMELAPSE, CameraMode.SUPERMOON, CameraMode.CLONE, CameraMode.BARCODE,
+            CameraMode.TIMELAPSE, CameraMode.SUPERMOON, CameraMode.CLONE, CameraMode.TIMEFREEZE, CameraMode.BARCODE,
         )
         displayOrder.forEach { mode ->
             val chip = Button(this).apply {
@@ -668,6 +669,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onShutter() {
         when (currentMode) {
+            CameraMode.TIMEFREEZE -> toggleFreeze()
             CameraMode.BARCODE -> Toast.makeText(this, "Scan mode: point at a code (live)", Toast.LENGTH_SHORT).show()
             CameraMode.CLONE -> captureClone()
             CameraMode.VIDEO -> toggleRecording()
@@ -794,6 +796,7 @@ class MainActivity : AppCompatActivity() {
         val onFinished: () -> Unit = {
             ambiRunnable?.let { bindHandler.removeCallbacks(it) }
             ambiRunnable = null
+            core.setExposureCompensationSteps(0)
             runOnUiThread {
                 shutterButton.text = "REC"
                 val uri = MediaStoreSaver.saveVideo(this, file, file.name)
@@ -808,11 +811,13 @@ class MainActivity : AppCompatActivity() {
         }
         shutterButton.text = "■"
         if (ambiToggle.isChecked) {
-            var on = false
+            // Stock Ambilight pulses AE/ISO (ambi_ev_/ambi_iso_ params), it does
+            // not blink the torch: cycle EV compensation -1..+1 during record.
+            var ev = -1
             val r = object : Runnable {
                 override fun run() {
-                    on = !on
-                    core.setTorch(on)
+                    core.setExposureCompensationSteps(ev)
+                    ev = (ev + 1) % 3 - 1 // -1 -> 0 -> +1 -> -1
                     bindHandler.postDelayed(this, 600)
                 }
             }
@@ -872,6 +877,48 @@ class MainActivity : AppCompatActivity() {
         bindHandler.postDelayed({
             if (core.isRecording) core.stopRecording()
         }, 1800)
+    }
+
+    /**
+     * TimeFreeze (FenShenCam) remake: record a clip, tap again to freeze —
+     * extracts the freeze frame (0.5 s before tap) as a still and keeps the
+     * clip. Stock editor (scrub/adjust/play) is a fuller UI; documented delta.
+     */
+    private fun toggleFreeze() {
+        if (freezeClip == null) {
+            val dir = File(cacheDir, "micam").apply { mkdirs() }
+            val clip = File(dir, "FREEZE_${timestamp()}.mp4")
+            freezeClip = clip
+            core.startRecording(clip, withAudio = false) {
+                Log.i("AdbControl", "freeze clip done ${clip.length()}B")
+            }
+            shutterButton.text = "■"
+            Toast.makeText(this, "Freeze: tap again to freeze a frame", Toast.LENGTH_SHORT).show()
+        } else {
+            val clip = freezeClip!!
+            freezeClip = null
+            shutterButton.text = "●"
+            core.stopRecording()
+            bindHandler.postDelayed({
+                val still = File(cacheDir, "micam/IMG_${timestamp()}_freeze.jpg")
+                val retriever = android.media.MediaMetadataRetriever()
+                val ok = runCatching {
+                    retriever.setDataSource(clip.absolutePath)
+                    val durUs = retriever.extractMetadata(
+                        android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,
+                    )?.toLongOrNull() ?: 0L
+                    val targetUs = ((durUs - 500).coerceAtLeast(0)) * 1000L
+                    val frame = retriever.getFrameAtTime(targetUs)
+                    retriever.release()
+                    frame != null && frame.compress(
+                        android.graphics.Bitmap.CompressFormat.JPEG, 92,
+                        still.outputStream(),
+                    ).also { frame.recycle() }
+                }.getOrDefault(false)
+                Log.i("AdbControl", "freeze frame ok=$ok -> ${still.absolutePath}")
+                if (ok) publishImage(still)
+            }, 600)
+        }
     }
 
     private fun captureClone() {
