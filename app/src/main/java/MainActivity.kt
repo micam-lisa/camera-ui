@@ -24,7 +24,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.camera.view.PreviewView
+import android.view.TextureView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import org.micam.lisa.config.LisaCameraConfig
@@ -54,7 +54,7 @@ import kotlin.math.pow
  */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var previewView: PreviewView
+    private lateinit var previewView: TextureView
     private lateinit var eisBadge: TextView
     private lateinit var shutterButton: Button
     private lateinit var thumbnail: ImageButton
@@ -358,6 +358,7 @@ class MainActivity : AppCompatActivity() {
         bindHandler.postDelayed(r, 300)
     }
 
+    @androidx.annotation.RequiresPermission(android.Manifest.permission.CAMERA)
     private fun bindCurrent() {
         val caps = currentCaps() ?: return
         val decision = EisNegotiator.decide(
@@ -530,23 +531,18 @@ class MainActivity : AppCompatActivity() {
         }
         val dir = File(cacheDir, "micam").apply { mkdirs() }
         val file = File(dir, "VID_${timestamp()}.mp4")
-        val startFn: (File, (androidx.camera.video.VideoRecordEvent) -> Unit) -> Unit =
-            { f, cb ->
-                if (dollyToggle.isChecked) {
-                    core.startRecordingDolly(f, withAudio = true, onEvent = cb)
-                } else {
-                    core.startRecording(f, withAudio = true, onEvent = cb)
-                }
+        val onFinished: () -> Unit = {
+            runOnUiThread {
+                shutterButton.text = "REC"
+                val uri = MediaStoreSaver.saveVideo(this, file, file.name)
+                if (uri != null) onPublished(uri)
+                else Toast.makeText(this, "Video saved to app cache (MediaStore failed)", Toast.LENGTH_LONG).show()
             }
-        startFn(file) { event ->
-            if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
-                runOnUiThread {
-                    shutterButton.text = "REC"
-                    val uri = MediaStoreSaver.saveVideo(this, file, file.name)
-                    if (uri != null) onPublished(uri)
-                    else Toast.makeText(this, "Video saved to app cache (MediaStore failed)", Toast.LENGTH_LONG).show()
-                }
-            }
+        }
+        if (dollyToggle.isChecked) {
+            core.startRecordingDolly(file, withAudio = true, onFinished = onFinished)
+        } else {
+            core.startRecording(file, withAudio = true, onFinished = onFinished)
         }
         shutterButton.text = "■"
     }
