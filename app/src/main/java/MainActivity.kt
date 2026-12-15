@@ -201,7 +201,7 @@ class MainActivity : AppCompatActivity() {
             "verbose" -> {
                 val on = if (extras.containsKey("on")) extras.getBoolean("on")
                 else !org.micam.lisa.core.VerboseLog.enabled
-                org.micam.lisa.core.VerboseLog.setEnabled(on)
+                org.micam.lisa.core.VerboseLog.setVerboseEnabled(on)
                 Log.i("AdbControl", "verbose=$on")
             }
             "status" -> {
