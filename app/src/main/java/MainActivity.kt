@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
     private var lastFace: FloatArray? = null // l,t,r,b fractions
     private var lastSmileTriggerMs = 0L
     private var clonePlate: File? = null
-    private var forceSwEis: Boolean = false
+    private var forceSwLevel: Int = 0 // 0=HW negotiate, 1=SW smooth (Steady), 2=SW fast (OIS-emu/Steady PRO)
     private var freezeClip: File? = null
     private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingBind: Runnable? = null
@@ -211,9 +211,18 @@ class MainActivity : AppCompatActivity() {
             "autzoom" -> setToggle(autoZoomToggle, extras)
             "doc" -> docButton.performClick()
             "sw" -> {
-                forceSwEis = if (extras.containsKey("on")) extras.getBoolean("on") else !forceSwEis
-                if (!eisToggle.isChecked) eisToggle.isChecked = true
-                Log.i("AdbControl", "forceSwEis=$forceSwEis")
+                forceSwLevel = when (extras.getString("level")?.lowercase()) {
+                    "hw", "off" -> 0
+                    "swfast", "ois" -> 2
+                    "sw" -> 1
+                    else -> if (extras.containsKey("on")) {
+                        if (extras.getBoolean("on")) 1 else 0
+                    } else {
+                        (forceSwLevel + 1) % 3
+                    }
+                }
+                if (forceSwLevel > 0 && !eisToggle.isChecked) eisToggle.isChecked = true
+                Log.i("AdbControl", "forceSwLevel=$forceSwLevel")
                 scheduleBind()
             }
             "lens" -> {
@@ -439,9 +448,9 @@ class MainActivity : AppCompatActivity() {
         heicToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         eisToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         eisToggle.setOnLongClickListener {
-            forceSwEis = !forceSwEis
-            if (forceSwEis && !eisToggle.isChecked) eisToggle.isChecked = true
-            Log.i("AdbControl", "forceSwEis=$forceSwEis (long-press)")
+            forceSwLevel = (forceSwLevel + 1) % 3
+            if (forceSwLevel > 0 && !eisToggle.isChecked) eisToggle.isChecked = true
+            Log.i("AdbControl", "forceSwLevel=$forceSwLevel (long-press; 0=HW 1=SW 2=SWfast/OIS-emu)")
             scheduleBind()
             true
         }
@@ -570,15 +579,15 @@ class MainActivity : AppCompatActivity() {
             advertisedStabModes = caps.videoStabilizationModes,
             advertisedOisModes = caps.opticalStabilizationModes,
         )
-        val decision = if (forceSwEis && eisToggle.isChecked) {
+        val decision = if (forceSwLevel > 0 && eisToggle.isChecked) {
             // adb-forced software fallback (verification of the SW path on
             // hardware whose HAL advertises HW EIS). See EisNegotiator docs.
             val d = negotiated.copy(
                 path = EisNegotiator.Path.SOFTWARE_FALLBACK,
                 controlVideoStabilizationMode = EisNegotiator.STAB_OFF,
-                reason = "forced SW fallback via adb cmd sw (HW available: ${negotiated.path})",
+                reason = "forced SW level=$forceSwLevel via adb/long-press (HW available: ${negotiated.path})",
             )
-            Log.i("AdbControl", "forceSwEis override: $d")
+            Log.i("AdbControl", "forceSwLevel override: $d")
             d
         } else {
             negotiated
@@ -1014,7 +1023,8 @@ class MainActivity : AppCompatActivity() {
         val label = when (decision.path) {
             EisNegotiator.Path.HARDWARE_ON -> "HW EIS ON"
             EisNegotiator.Path.HARDWARE_PREVIEW -> "HW PREVIEW EIS"
-            EisNegotiator.Path.SOFTWARE_FALLBACK -> "SW EIS (fallback)"
+            EisNegotiator.Path.SOFTWARE_FALLBACK ->
+                if (forceSwLevel >= 2) "SW OIS-emu (Steady PRO)" else "SW EIS (fallback)"
             EisNegotiator.Path.UNAVAILABLE -> "EIS OFF"
         }
         eisBadge.text = "$label · ${decision.reason}"
@@ -1025,7 +1035,9 @@ class MainActivity : AppCompatActivity() {
         val logDir = File(filesDir, "eis_logs").apply { mkdirs() }
         val csv = File(logDir, "sw-eis-${timestamp()}.csv")
         var lastCropMs = 0L
-        eisController = SoftwareEisController(this) { sample ->
+        val swAlpha = if (forceSwLevel >= 2) 0.18 else 0.02
+        val swMaxComp = if (forceSwLevel >= 2) 0.09 else 0.06
+        eisController = SoftwareEisController(this, alpha = swAlpha, maxCompensationRad = swMaxComp) { sample ->
             val now = System.currentTimeMillis()
             if (now - lastCropMs > 100) {
                 lastCropMs = now
