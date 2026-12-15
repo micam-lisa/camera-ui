@@ -403,6 +403,8 @@ class MainActivity : AppCompatActivity() {
                 if (autoZoomToggle.isChecked) {
                     core.setZoom(org.micam.lisa.core.FaceEffects.autoZoomRatio(rect.width().toFloat(), iw))
                 }
+                // TrackFocus: metering region follows the detected face.
+                core.setAfRegion(android.graphics.Rect(rect))
                 val now = System.currentTimeMillis()
                 if (smileToggle.isChecked && smiling > 0.8f && now - lastSmileTriggerMs > 1500) {
                     lastSmileTriggerMs = now
