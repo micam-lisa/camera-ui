@@ -257,6 +257,9 @@ class MainActivity : AppCompatActivity() {
             if (on) startVoiceShutter() else recognizer?.cancel()
         }
         shutterButton.setOnClickListener { onShutter() }
+        // Sane Night/Pro manual defaults (slider 0 = 1ms/ISO100 hangs/dark):
+        isoSeek.progress = 50      // mid ISO
+        shutterSeek.progress = 70  // long-ish exposure end
         findViewById<Button>(R.id.docButton).setOnClickListener { view ->
             docMode = (docMode + 1) % 3
             (view as Button).text = "Doc: " + when (docMode) {
