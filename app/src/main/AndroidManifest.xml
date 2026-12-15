@@ -28,17 +28,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        <!-- Tap-free Camera2 trigger harness (adb-driven; shell can launch non-exported). -->
-        <activity
-            android:name=".Camera2TestActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
             <!-- Still-image camera intent (IMAGE_CAPTURE handled in-app). -->
             <intent-filter>
                 <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Tap-free Camera2 trigger harness (adb-driven; shell can launch non-exported). -->
+        <activity
+            android:name=".Camera2TestActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 </manifest>
