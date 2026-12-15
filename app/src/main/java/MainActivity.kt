@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var shutterSeek: SeekBar
     private lateinit var isoLabel: TextView
     private lateinit var shutterLabel: TextView
+    private lateinit var focusSeek: SeekBar
+    private lateinit var focusLabel: TextView
     private lateinit var eisToggle: CheckBox
     private lateinit var torchToggle: CheckBox
     private lateinit var watermarkToggle: CheckBox
@@ -269,6 +271,8 @@ class MainActivity : AppCompatActivity() {
         shutterSeek = findViewById(R.id.shutterSeek)
         isoLabel = findViewById(R.id.isoLabel)
         shutterLabel = findViewById(R.id.shutterLabel)
+        focusSeek = findViewById(R.id.focusSeek)
+        focusLabel = findViewById(R.id.focusLabel)
         eisToggle = findViewById(R.id.eisToggle)
         torchToggle = findViewById(R.id.torchToggle)
         watermarkToggle = findViewById(R.id.watermarkToggle)
@@ -417,6 +421,7 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) = scheduleBind()
         }
         isoSeek.setOnSeekBarChangeListener(manualListener)
+        focusSeek.setOnSeekBarChangeListener(manualListener)
         shutterSeek.setOnSeekBarChangeListener(manualListener)
     }
 
@@ -542,6 +547,7 @@ class MainActivity : AppCompatActivity() {
             videoStabilizationMode = decision.controlVideoStabilizationMode,
             manualExposureNs = if (manual && caps.manualSensorControl) selectedExposureNs() else null,
             manualIso = if (manual && caps.manualSensorControl) selectedIso() else null,
+            manualFocusDistance = if (manual && focusSeek.progress > 0) focusSeek.progress / 10f else null,
             torchOn = torchToggle.isChecked,
         )
         stopSoftwareEis()
@@ -604,6 +610,7 @@ class MainActivity : AppCompatActivity() {
         }
         isoLabel.text = "ISO ${selectedIso()}"
         shutterLabel.text = "Shutter ${"%.3f".format(selectedExposureNs() / 1e9)} s"
+        focusLabel.text = if (focusSeek.progress == 0) "Focus: AF" else "Focus: ${"%.1f".format(focusSeek.progress / 10f)} diopters"
     }
 
     // -- shutter actions -----------------------------------------------------
