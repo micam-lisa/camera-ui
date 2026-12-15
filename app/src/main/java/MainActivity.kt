@@ -358,7 +358,13 @@ class MainActivity : AppCompatActivity() {
      */
     private fun scheduleBind() {
         pendingBind?.let { bindHandler.removeCallbacks(it) }
-        val r = Runnable { bindCurrent() }
+        val r = Runnable {
+            try {
+                bindCurrent()
+            } catch (e: SecurityException) {
+                Log.e(TAG, "scheduled bind denied", e)
+            }
+        }
         pendingBind = r
         bindHandler.postDelayed(r, 300)
     }
