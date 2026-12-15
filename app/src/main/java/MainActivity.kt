@@ -1037,14 +1037,16 @@ class MainActivity : AppCompatActivity() {
         var lastCropMs = 0L
         val swAlpha = if (forceSwLevel >= 2) 0.18 else 0.02
         val swMaxComp = if (forceSwLevel >= 2) 0.09 else 0.06
-        eisController = SoftwareEisController(this, alpha = swAlpha, maxCompensationRad = swMaxComp) { sample ->
+        eisController = SoftwareEisController(
+            this,
+            onCompensation = { sample ->
             val now = System.currentTimeMillis()
             if (now - lastCropMs > 100) {
                 lastCropMs = now
                 // Recorded-stream stabilization (crop region); ±1 = full range.
                 core.setCropOffset(
-                    (sample.yawRad / 0.06).toFloat().coerceIn(-1f, 1f),
-                    (sample.pitchRad / 0.06).toFloat().coerceIn(-1f, 1f),
+                    (sample.yawRad / swMaxComp).toFloat().coerceIn(-1f, 1f),
+                    (sample.pitchRad / swMaxComp).toFloat().coerceIn(-1f, 1f),
                 )
             }
             // Preview compensation: translate the viewfinder by the residual
@@ -1053,7 +1055,10 @@ class MainActivity : AppCompatActivity() {
             previewView.translationX = (sample.yawRad * scale).toFloat()
             previewView.translationY = (sample.pitchRad * scale).toFloat()
             previewView.rotation = (sample.rollRad * 180.0 / Math.PI).toFloat()
-        }.also { it.start(csv) }
+            },
+            alpha = swAlpha,
+            maxCompensationRad = swMaxComp,
+        ).also { it.start(csv) }
         if (eisController?.isAvailable != true) {
             eisBadge.text = "EIS unavailable (no gyro sensor)"
         }
