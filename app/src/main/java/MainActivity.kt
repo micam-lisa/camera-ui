@@ -360,6 +360,7 @@ class MainActivity : AppCompatActivity() {
 
     @androidx.annotation.RequiresPermission(android.Manifest.permission.CAMERA)
     private fun bindCurrent() {
+        if (!hasCameraPermission()) return
         val caps = currentCaps() ?: return
         val decision = EisNegotiator.decide(
             userEnabled = eisToggle.isChecked,
