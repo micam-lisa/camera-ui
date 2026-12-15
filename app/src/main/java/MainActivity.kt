@@ -614,6 +614,9 @@ class MainActivity : AppCompatActivity() {
             // NightVid low-light floor: fixed 1/30s @ ISO800 when manual advertised
             // (manualExposureNs has priority over EV comp in CameraCore).
             useHeic = heicToggle.isChecked,
+            // GCam-recovered CamX HSR session id (amixgraphy config): enables
+            // true high-speed session when the HAL accepts it; legacy fallback else.
+            sessionOperationMode = if (currentMode == CameraMode.SLOW_MOTION) 61448 else 0,
             videoStabilizationMode = decision.controlVideoStabilizationMode,
             manualExposureNs = when {
                 manual && caps.manualSensorControl -> selectedExposureNs()
