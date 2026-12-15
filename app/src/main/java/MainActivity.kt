@@ -578,6 +578,10 @@ class MainActivity : AppCompatActivity() {
             onReady = {
                 // Camera2 callbacks arrive on the camera thread; hop for UI.
                 runOnUiThread {
+                    if (currentMode == CameraMode.SUPERMOON) {
+                        core.setZoom(10f)
+                        Log.i("AdbControl", "SuperMoon zoom preset 10x (HAL max)")
+                    }
                     updateEisBadge(decision)
                     if (decision.path == EisNegotiator.Path.SOFTWARE_FALLBACK && eisToggle.isChecked) {
                         startSoftwareEis()
