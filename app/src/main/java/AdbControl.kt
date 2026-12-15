@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import org.micam.lisa.core.VerboseLog
 
 /**
  * adb command surface for MiCam Lisa (no touch input required).
@@ -53,7 +54,7 @@ object ControlBus {
             target.handleControl(extras)
         } else {
             pending.addLast(Bundle(extras))
-            Log.i(TAG, "queued cmd=$cmd (activity not running)")
+            VerboseLog.i(TAG, "queued cmd=$cmd (activity not running)")
         }
     }
 
@@ -61,7 +62,7 @@ object ControlBus {
     fun drainPending(activity: MainActivity) {
         while (pending.isNotEmpty()) {
             val extras = pending.removeFirst()
-            Log.i(TAG, "draining queued cmd=${extras.getString("cmd")}")
+            VerboseLog.i(TAG, "draining queued cmd=${extras.getString("cmd")}")
             activity.handleControl(extras)
         }
     }
@@ -78,7 +79,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         if (!extras.containsKey("cmd")) {
             extras.putString("cmd", action.substringAfterLast('.', "status").lowercase())
         }
-        Log.i(TAG, "received action=$action cmd=${extras.getString("cmd")}")
+        VerboseLog.i(TAG, "received action=$action cmd=${extras.getString("cmd")}")
         ControlBus.dispatch(extras)
         // Best-effort bring-forward when the activity exists in background;
         // BAL restrictions may defer this — queued commands drain on next start.

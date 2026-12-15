@@ -35,6 +35,7 @@ import org.micam.lisa.core.CamCapabilities
 import org.micam.lisa.core.ColorFilter
 import org.micam.lisa.core.CoreConfig
 import org.micam.lisa.core.PostProcess
+import org.micam.lisa.core.VerboseLog
 import org.micam.lisa.eis.EisNegotiator
 import org.micam.lisa.eis.SoftwareEisController
 import java.io.File
@@ -169,7 +170,7 @@ class MainActivity : AppCompatActivity() {
 
     fun handleControl(extras: android.os.Bundle) {
         val cmd = extras.getString("cmd") ?: "status"
-        Log.i("AdbControl", "cmd=$cmd modeExtra=${extras.getString("mode")} on=${extras.getBoolean("on")}")
+        VerboseLog.i("AdbControl", "cmd=$cmd modeExtra=${extras.getString("mode")} on=${extras.getBoolean("on")}")
         when (cmd.lowercase()) {
             "capture" -> onShutter()
             "video", "video_toggle", "record" -> toggleRecording()
@@ -180,18 +181,18 @@ class MainActivity : AppCompatActivity() {
                     currentMode = mode
                     buildModeRowHighlight(findViewById(R.id.modeRow))
                     onModeChanged()
-                    Log.i("AdbControl", "mode=$name")
+                    VerboseLog.i("AdbControl", "mode=$name")
                 } else {
                     Log.w("AdbControl", "unknown mode=$name (valid: ${CameraMode.entries.joinToString { it.name }})")
                 }
             }
             "eis" -> {
                 eisToggle.isChecked = extras.getBoolean("on", eisToggle.isChecked)
-                Log.i("AdbControl", "eis=${eisToggle.isChecked}")
+                VerboseLog.i("AdbControl", "eis=${eisToggle.isChecked}")
             }
             "torch" -> {
                 torchToggle.isChecked = extras.getBoolean("on", torchToggle.isChecked)
-                Log.i("AdbControl", "torch=${torchToggle.isChecked}")
+                VerboseLog.i("AdbControl", "torch=${torchToggle.isChecked}")
             }
             "filter" -> filterButton.performClick()
             "tele" -> {
@@ -224,7 +225,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 if (forceSwLevel > 0 && !eisToggle.isChecked) eisToggle.isChecked = true
-                Log.i("AdbControl", "forceSwLevel=$forceSwLevel")
+                    VerboseLog.i("AdbControl", "forceSwLevel=$forceSwLevel")
                 scheduleBind()
             }
             "lens" -> {
@@ -234,7 +235,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (idx != null) {
                     lensSpinner.setSelection(idx)
-                    Log.i("AdbControl", "lens=$role idx=$idx")
+                    VerboseLog.i("AdbControl", "lens=$role idx=$idx")
                 } else {
                     Log.w("AdbControl", "lens role=$role not in spinner (roles=${capsByRole.keys})")
                 }
@@ -243,6 +244,7 @@ class MainActivity : AppCompatActivity() {
                 val on = if (extras.containsKey("on")) extras.getBoolean("on")
                 else !org.micam.lisa.core.VerboseLog.enabled
                 org.micam.lisa.core.VerboseLog.setVerboseEnabled(on)
+                eisController?.verboseEnabled = on
                 Log.i("AdbControl", "verbose=$on")
             }
             "status" -> {
@@ -403,7 +405,7 @@ class MainActivity : AppCompatActivity() {
         beautyToggle.setOnCheckedChangeListener(faceToggleListener)
         autoZoomToggle.setOnCheckedChangeListener(faceToggleListener)
         core.onFace = { rect, smiling, iw, ih ->
-            Log.i("FaceTrace", "face smile=$smiling rect=$rect img=${iw}x$ih")
+            VerboseLog.i("FaceTrace", "face smile=$smiling rect=$rect img=${iw}x$ih")
             runOnUiThread {
                 if (iw > 0 && ih > 0) {
                     lastFace = floatArrayOf(
@@ -428,12 +430,12 @@ class MainActivity : AppCompatActivity() {
             // Stock AI-video-enhanced forces EIS on; vendor pipeline unavailable,
             // so the app-layer equivalent forces the negotiated EIS path on.
             if (on && !eisToggle.isChecked) eisToggle.isChecked = true
-            Log.i("AdbControl", "aiVideo=$on (EIS forced=${eisToggle.isChecked})")
+            VerboseLog.i("AdbControl", "aiVideo=$on (EIS forced=${eisToggle.isChecked})")
         }
         nightVidToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         gestureToggle.setOnCheckedChangeListener { _, on ->
             core.gestureAnalysisEnabled = on
-            Log.i("AdbControl", "gestureAnalysis=$on")
+            VerboseLog.i("AdbControl", "gestureAnalysis=$on")
             scheduleBind()
         }
         core.onPalm = { l, tp, r, b, _, _ ->
@@ -441,7 +443,7 @@ class MainActivity : AppCompatActivity() {
             if (now - lastGestureTriggerMs > 1500) {
                 lastGestureTriggerMs = now
                 runOnUiThread {
-                    Log.i("AdbControl", "palm trigger rect=$l,$tp-$r,$b -> capture")
+                    VerboseLog.i("AdbControl", "palm trigger rect=$l,$tp-$r,$b -> capture")
                     capturePhoto()
                 }
             }
@@ -452,7 +454,7 @@ class MainActivity : AppCompatActivity() {
         eisToggle.setOnLongClickListener {
             forceSwLevel = (forceSwLevel + 1) % 3
             if (forceSwLevel > 0 && !eisToggle.isChecked) eisToggle.isChecked = true
-            Log.i("AdbControl", "forceSwLevel=$forceSwLevel (long-press; 0=HW 1=SW 2=SWfast/OIS-emu)")
+            VerboseLog.i("AdbControl", "forceSwLevel=$forceSwLevel (long-press; 0=HW 1=SW 2=SWfast/OIS-emu)")
             scheduleBind()
             true
         }
@@ -595,7 +597,7 @@ class MainActivity : AppCompatActivity() {
                 controlVideoStabilizationMode = EisNegotiator.STAB_OFF,
                 reason = "forced SW level=$forceSwLevel via adb/long-press (HW available: ${negotiated.path})",
             )
-            Log.i("AdbControl", "forceSwLevel override: $d")
+            VerboseLog.i("AdbControl", "forceSwLevel override: $d")
             d
         } else {
             negotiated
@@ -646,7 +648,7 @@ class MainActivity : AppCompatActivity() {
             config.sessionOperationMode,
         ).joinToString("|")
         if (bindKey == lastBindKey && lastBindSucceeded) {
-            Log.i(TAG, "bind skipped (config unchanged): $bindKey")
+            VerboseLog.i(TAG, "bind skipped (config unchanged): $bindKey")
             runOnUiThread { updateEisBadge(decision) }
             return
         }
@@ -654,17 +656,19 @@ class MainActivity : AppCompatActivity() {
         lastBindSucceeded = false
         stopSoftwareEis()
         try {
+            VerboseLog.i(TAG, "bind start key=$bindKey")
             core.bind(
             lifecycleOwner = this,
             previewView = previewView,
             config = config,
             onReady = {
+                VerboseLog.i(TAG, "bind ready key=$bindKey")
                 lastBindSucceeded = true
                 // Camera2 callbacks arrive on the camera thread; hop for UI.
                 runOnUiThread {
                     if (currentMode == CameraMode.SUPERMOON) {
                         core.setZoom(10f)
-                        Log.i("AdbControl", "SuperMoon zoom preset 10x (HAL max)")
+                        VerboseLog.i("AdbControl", "SuperMoon zoom preset 10x (HAL max)")
                     }
                     updateEisBadge(decision)
                     if (decision.path == EisNegotiator.Path.SOFTWARE_FALLBACK && eisToggle.isChecked) {
@@ -723,6 +727,7 @@ class MainActivity : AppCompatActivity() {
     // -- shutter actions -----------------------------------------------------
 
     private fun onShutter() {
+        VerboseLog.i(TAG, "shutter mode=$currentMode")
         when (currentMode) {
             CameraMode.TIMEFREEZE -> toggleFreeze()
             CameraMode.BARCODE -> Toast.makeText(this, "Scan mode: point at a code (live)", Toast.LENGTH_SHORT).show()
@@ -772,7 +777,7 @@ class MainActivity : AppCompatActivity() {
             teleRunnable = r
             bindHandler.post(r)
         }
-        Log.i("AdbControl", "teleprompter=${if (on) "on" else "off"}")
+        VerboseLog.i("AdbControl", "teleprompter=${if (on) "on" else "off"}")
     }
 
     private fun capturePhoto() {
@@ -912,7 +917,7 @@ class MainActivity : AppCompatActivity() {
                 if (muxed != null) {
                     val uri = MediaStoreSaver.saveVideo(this, muxed, muxed.name)
                     if (uri != null) onPublished(uri)
-                    Log.i("AdbControl", "timelapse muxed -> ${muxed.name} (${muxed.length()}B, ${frames.size} frames)")
+                    VerboseLog.i("AdbControl", "timelapse muxed -> ${muxed.name} (${muxed.length()}B, ${frames.size} frames)")
                 } else {
                     Log.w("AdbControl", "timelapse mux failed (${frames.size} frames kept as stills)")
                 }
@@ -1053,7 +1058,7 @@ class MainActivity : AppCompatActivity() {
             EisNegotiator.Path.UNAVAILABLE -> "EIS OFF"
         }
         eisBadge.text = "$label · ${decision.reason}"
-        Log.i("EisEngine", "decision=$decision")
+        VerboseLog.i("EisEngine", "decision=$decision")
     }
 
     private fun startSoftwareEis() {
@@ -1083,7 +1088,7 @@ class MainActivity : AppCompatActivity() {
             },
             alpha = swAlpha,
             maxCompensationRad = swMaxComp,
-        ).also { it.start(csv) }
+        ).also { it.verboseEnabled = VerboseLog.enabled; it.start(csv) }
         if (eisController?.isAvailable != true) {
             eisBadge.text = "EIS unavailable (no gyro sensor)"
         }

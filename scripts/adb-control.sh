@@ -18,12 +18,12 @@ case "${1:-status}" in
   torch) shift; case "${1:-}" in on) start_with --es cmd torch --ez on true ;; off) start_with --es cmd torch --ez on false ;; *) echo "usage: torch on|off" >&2; exit 2;; esac ;;
   filter) start_with --es cmd filter ;;
   doc) start_with --es cmd doc ;;
-  status) start_with --es cmd status; adb logcat -d -s AdbControl | tail -n 5 ;;
+  status) start_with --es cmd status; adb logcat -d -s AdbControl:V | tail -n 5 ;;
   quit) start_with --es cmd quit ;;
-  logs) adb logcat -s AdbControl CameraCore EisEngine Camera2Test ;;
+  logs) adb logcat -s AdbControl:V CameraCore:V EisEngine:V Camera2Test:V MiCamLisa:V VerboseLog:V FaceTrace:V PostProcess:V TimelapseMuxer:V BarcodeAnalyzer:V FaceAnalyzer:V GestureAnalyzer:V CaptureProbe:V ;;
   bcapture) broadcast CAPTURE ;;
   bvideo) broadcast VIDEO ;;
   bmode) shift; broadcast MODE --es mode "$1" ;;
-  bstatus) broadcast STATUS; sleep 1; adb logcat -d -s AdbControl | tail -n 5 ;;
+  bstatus) broadcast STATUS; sleep 1; adb logcat -d -s AdbControl:V | tail -n 5 ;;
   *) echo "usage: $0 <capture|video|mode MODE|eis on|off|torch on|off|filter|doc|status|quit|logs|bcapture|bvideo|bmode MODE|bstatus>" >&2; exit 2 ;;
 esac
