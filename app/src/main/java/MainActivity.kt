@@ -344,11 +344,13 @@ class MainActivity : AppCompatActivity() {
         displayOrder.forEach { mode ->
             val chip = Button(this).apply {
                 text = mode.label
-                textSize = 12f
-                setTextColor(if (mode == currentMode) Color.WHITE else Color.LTGRAY)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    if (mode == currentMode) Color.parseColor("#3F51B5") else Color.parseColor("#66000000"),
-                )
+                textSize = 13f
+                setBackgroundColor(Color.TRANSPARENT)
+                elevation = 0f
+                // MIUIX mode row: white text, selected bold with accent dot.
+                paint.isFakeBoldText = (mode == currentMode)
+                setTextColor(if (mode == currentMode) Color.WHITE else Color.parseColor("#B3FFFFFF"))
+                setPadding(24, 10, 24, 10)
                 setOnClickListener {
                     currentMode = mode
                     buildModeRowHighlight(row)
@@ -364,10 +366,8 @@ class MainActivity : AppCompatActivity() {
         for (i in 0 until row.childCount) {
             val chip = row.getChildAt(i) as Button
             val selected = chip.tag == currentMode
-            chip.setTextColor(if (selected) Color.WHITE else Color.LTGRAY)
-            chip.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                if (selected) Color.parseColor("#3F51B5") else Color.parseColor("#66000000"),
-            )
+            chip.paint.isFakeBoldText = selected
+            chip.setTextColor(if (selected) Color.WHITE else Color.parseColor("#B3FFFFFF"))
         }
     }
 
@@ -461,6 +461,12 @@ class MainActivity : AppCompatActivity() {
             if (on) startVoiceShutter() else recognizer?.cancel()
         }
         shutterButton.setOnClickListener { onShutter() }
+        findViewById<Button>(R.id.lensCycleButton).setOnClickListener {
+            val count = lensSpinner.count
+            if (count > 0) {
+                lensSpinner.setSelection((lensSpinner.selectedItemPosition + 1) % count)
+            }
+        }
         // Sane Night/Pro manual defaults (slider 0 = 1ms/ISO100 hangs/dark):
         isoSeek.progress = 50      // mid ISO
         shutterSeek.progress = 70  // long-ish exposure end
