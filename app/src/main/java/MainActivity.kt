@@ -546,6 +546,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onModeChanged() {
+        stopTimelapse()
         shutterButton.text = when (currentMode) {
             CameraMode.VIDEO, CameraMode.SLOW_MOTION -> "REC"
             CameraMode.TIMELAPSE -> "TL"
