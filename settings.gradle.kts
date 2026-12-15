@@ -32,6 +32,11 @@ includeBuild("../eis-engine") {
         substitute(module("org.micam.lisa:eis-engine")).using(project(":eis"))
     }
 }
+includeBuild("../micam-native") {
+    dependencySubstitution {
+        substitute(module("org.micam.lisa:micam-native")).using(project(":micamnative"))
+    }
+}
 includeBuild("../device-lisa-config") {
     dependencySubstitution {
         substitute(module("org.micam.lisa:device-lisa-config")).using(project(":lisaconfig"))

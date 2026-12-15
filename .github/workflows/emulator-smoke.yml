@@ -30,6 +30,10 @@ jobs:
           path: eis-engine
       - uses: actions/checkout@v4
         with:
+          repository: micam-lisa/micam-native
+          path: micam-native
+      - uses: actions/checkout@v4
+        with:
           repository: micam-lisa/device-lisa-config
           path: device-lisa-config
       - uses: actions/checkout@v4
@@ -42,7 +46,7 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;27.0.12077973 cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.2"
@@ -59,7 +63,7 @@ jobs:
       - name: Emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_6

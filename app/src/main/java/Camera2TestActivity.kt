@@ -64,7 +64,21 @@ class Camera2TestActivity : AppCompatActivity() {
         videoStabilizationMode = eisMode,
     )
 
+    private fun runNativeKernelProbe() {
+        val px = ByteArray(5 * 5 * 4)
+        for (i in 0 until 25) {
+            px[i * 4] = 100; px[i * 4 + 1] = 100; px[i * 4 + 2] = 100; px[i * 4 + 3] = 0xFF.toByte()
+        }
+        val centre = (2 * 5 + 2) * 4
+        px[centre] = 0xFF.toByte(); px[centre + 1] = 0xFF.toByte(); px[centre + 2] = 0xFF.toByte()
+        val before = px[centre].toInt() and 0xFF
+        org.micam.lisa.nativelib.NativeKernels.boxBlur(px, 5, 5, radius = 1)
+        val after = px[centre].toInt() and 0xFF
+        log("JNI boxBlur nativeAvailable=${org.micam.lisa.nativelib.NativeKernels.isNativeAvailable} centre $before->$after ${if (after < before) "PASS" else "FAIL"}")
+    }
+
     private fun runSequence() {
+        runNativeKernelProbe()
         val dir = File(cacheDir, "cameratest").apply { mkdirs() }
         // Exercise analyzer attach paths (barcode + face) without subjects:
         // session must configure with analysis readers and not crash.

@@ -36,4 +36,5 @@ dependencies {
     implementation("org.micam.lisa:camera-core:1.0.0")
     implementation("org.micam.lisa:eis-engine:1.0.0")
     implementation("org.micam.lisa:device-lisa-config:1.0.0")
+    implementation("org.micam.lisa:micam-native:1.0.0")
 }
