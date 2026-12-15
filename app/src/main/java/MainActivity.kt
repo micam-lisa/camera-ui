@@ -107,7 +107,9 @@ class MainActivity : AppCompatActivity() {
         buildModeRow()
         buildBurstSpinner()
         wireControls()
-        if (hasCameraPermission()) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
             startCamera()
         } else {
             ActivityCompat.requestPermissions(
@@ -361,7 +363,9 @@ class MainActivity : AppCompatActivity() {
 
     @androidx.annotation.RequiresPermission(android.Manifest.permission.CAMERA)
     private fun bindCurrent() {
-        if (!hasCameraPermission()) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
         val caps = currentCaps() ?: return
         val decision = EisNegotiator.decide(
             userEnabled = eisToggle.isChecked,
