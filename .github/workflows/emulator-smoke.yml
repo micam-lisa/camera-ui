@@ -5,8 +5,9 @@ name: Emulator smoke (app-layer regression)
 # lisa verification (proprietary HAL behaviour differs) — see
 # micam-lisa/docs verification bundle for hardware evidence.
 #
-# MANUAL ONLY: three consecutive boot timeouts on GitHub-hosted ubuntu
-# runners (2026-12-14/15, ~11 min each, even with KVM udev + swiftshader).
+# MANUAL ONLY: four consecutive boot timeouts on GitHub-hosted ubuntu
+# runners (2026-12-14/15, API 35 google_apis x3 + API 34 x1, ~11 min each,
+# even with KVM udev + swiftshader).
 # Push gates remain build/lint/unit-test workflows (green). Re-enable push
 # triggers once an emulator image/runner that boots reliably is identified.
 
