@@ -197,6 +197,7 @@ class MainActivity : AppCompatActivity() {
             "nightvid" -> setToggle(nightVidToggle, extras)
             "provid" -> setToggle(proVidToggle, extras)
             "heic" -> setToggle(heicToggle, extras)
+            "hdr" -> setToggle(hdrToggle, extras)
             "doc" -> docButton.performClick()
             "verbose" -> {
                 val on = if (extras.containsKey("on")) extras.getBoolean("on")

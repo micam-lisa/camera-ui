@@ -64,6 +64,7 @@
                 <action android:name="org.micam.lisa.camera.NIGHTVID" />
                 <action android:name="org.micam.lisa.camera.PROVID" />
                 <action android:name="org.micam.lisa.camera.HEIC" />
+                <action android:name="org.micam.lisa.camera.HDR" />
             </intent-filter>
         </receiver>
     </application>
