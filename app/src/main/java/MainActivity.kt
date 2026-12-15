@@ -898,7 +898,17 @@ class MainActivity : AppCompatActivity() {
     private fun startSoftwareEis() {
         val logDir = File(filesDir, "eis_logs").apply { mkdirs() }
         val csv = File(logDir, "sw-eis-${timestamp()}.csv")
+        var lastCropMs = 0L
         eisController = SoftwareEisController(this) { sample ->
+            val now = System.currentTimeMillis()
+            if (now - lastCropMs > 100) {
+                lastCropMs = now
+                // Recorded-stream stabilization (crop region); ±1 = full range.
+                core.setCropOffset(
+                    (sample.yawRad / 0.06).toFloat().coerceIn(-1f, 1f),
+                    (sample.pitchRad / 0.06).toFloat().coerceIn(-1f, 1f),
+                )
+            }
             // Preview compensation: translate the viewfinder by the residual
             // jitter. Small, clamped angles (see eis-engine EisMath).
             val scale = previewView.width.coerceAtLeast(1) / 3.0
@@ -912,6 +922,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopSoftwareEis() {
+        core.setCropOffset(0f, 0f)
         eisController?.stop()
         eisController = null
         previewView.translationX = 0f
