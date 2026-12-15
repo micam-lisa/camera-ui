@@ -211,7 +211,10 @@ class MainActivity : AppCompatActivity() {
             "hdr" -> setToggle(hdrToggle, extras)
             "smile" -> setToggle(smileToggle, extras)
             "beauty" -> setToggle(beautyToggle, extras)
-            "autzoom" -> setToggle(autoZoomToggle, extras)
+            "autzoom", "autozoom" -> setToggle(autoZoomToggle, extras)
+            "dolly" -> setToggle(dollyToggle, extras)
+            "watermark" -> setToggle(watermarkToggle, extras)
+            "voice" -> setToggle(voiceToggle, extras)
             "doc" -> docButton.performClick()
             "sw" -> {
                 forceSwLevel = when (extras.getString("level")?.lowercase()) {
@@ -248,10 +251,18 @@ class MainActivity : AppCompatActivity() {
                 Log.i("AdbControl", "verbose=$on")
             }
             "status" -> {
+                val onToggles = listOf(
+                    "eis" to eisToggle, "torch" to torchToggle, "watermark" to watermarkToggle,
+                    "voice" to voiceToggle, "tele" to teleToggle, "motion" to motionToggle,
+                    "ambi" to ambiToggle, "ai" to aiToggle, "nightvid" to nightVidToggle,
+                    "provideo" to proVidToggle, "heic" to heicToggle, "gesture" to gestureToggle,
+                    "hdr" to hdrToggle, "smile" to smileToggle, "beauty" to beautyToggle,
+                    "autozoom" to autoZoomToggle, "dolly" to dollyToggle,
+                ).filter { it.second.isChecked }.joinToString(",") { it.first }
                 Log.i(
                     "AdbControl",
                     "status mode=$currentMode eis=${eisToggle.isChecked} decision=${eisDecision?.path} verbose=${org.micam.lisa.core.VerboseLog.enabled} " +
-                        "recording=${core.isRecording} roles=${capsByRole.keys} filter=$currentFilter doc=$docMode",
+                        "recording=${core.isRecording} roles=${capsByRole.keys} filter=$currentFilter doc=$docMode toggles=[$onToggles]",
                 )
                 eisBadge.text = "adb status logged (logcat -s AdbControl)"
             }

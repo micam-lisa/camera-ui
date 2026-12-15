@@ -17,6 +17,7 @@ case "${1:-status}" in
   eis) shift; case "${1:-}" in on) start_with --es cmd eis --ez on true ;; off) start_with --es cmd eis --ez on false ;; *) echo "usage: eis on|off" >&2; exit 2;; esac ;;
   torch) shift; case "${1:-}" in on) start_with --es cmd torch --ez on true ;; off) start_with --es cmd torch --ez on false ;; *) echo "usage: torch on|off" >&2; exit 2;; esac ;;
   filter) start_with --es cmd filter ;;
+  toggle) shift; case "${2:-}" in on) start_with --es cmd "$1" --ez on true ;; off) start_with --es cmd "$1" --ez on false ;; flip|"") start_with --es cmd "$1" ;; *) echo "usage: toggle <name> on|off" >&2; exit 2;; esac ;;
   doc) start_with --es cmd doc ;;
   status) start_with --es cmd status; adb logcat -d -s AdbControl:V | tail -n 5 ;;
   quit) start_with --es cmd quit ;;

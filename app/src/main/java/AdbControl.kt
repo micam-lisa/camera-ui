@@ -25,8 +25,12 @@ import org.micam.lisa.core.VerboseLog
  *  - torch          set torch toggle (`--ez on true|false`)
  *  - filter         cycle colour filter
  *  - doc            cycle doc mode (Off/Enhance/Binary)
- *  - status         log state (mode, EIS decision, recording, caps)
+ *  - status         log state (mode, EIS decision, recording, caps, toggles)
  *  - quit           finish the activity
+ *  - toggles        per-switch cmds (same intent name, `--ez on true|false`
+ *                   or flip when omitted): motion, ambilight, ai, nightvid,
+ *                   provid, heic, gesture, hdr, smile, beauty, autozoom,
+ *                   dolly, watermark, voice, tele; plus sw/verbose/lens/gesture
  *
  * When the activity is not yet created, commands queue in [ControlBus] and
  * drain on start. Extras are forwarded verbatim from either entry point.
