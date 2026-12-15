@@ -99,6 +99,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nightVidToggle: CheckBox
     private lateinit var proVidToggle: CheckBox
     private lateinit var heicToggle: CheckBox
+    private lateinit var gestureToggle: CheckBox
+    private var lastGestureTriggerMs = 0L
     private lateinit var teleTextView: TextView
     private var ambiRunnable: Runnable? = null
     private lateinit var hdrToggle: CheckBox
@@ -202,6 +204,7 @@ class MainActivity : AppCompatActivity() {
             "nightvid" -> setToggle(nightVidToggle, extras)
             "provid" -> setToggle(proVidToggle, extras)
             "heic" -> setToggle(heicToggle, extras)
+            "gesture" -> setToggle(gestureToggle, extras)
             "hdr" -> setToggle(hdrToggle, extras)
             "smile" -> setToggle(smileToggle, extras)
             "beauty" -> setToggle(beautyToggle, extras)
@@ -309,6 +312,7 @@ class MainActivity : AppCompatActivity() {
         nightVidToggle = findViewById(R.id.nightVidToggle)
         proVidToggle = findViewById(R.id.proVidToggle)
         heicToggle = findViewById(R.id.heicToggle)
+        gestureToggle = findViewById(R.id.gestureToggle)
         teleTextView = findViewById(R.id.teleText)
         hdrToggle = findViewById(R.id.hdrToggle)
         smileToggle = findViewById(R.id.smileToggle)
@@ -414,6 +418,21 @@ class MainActivity : AppCompatActivity() {
             Log.i("AdbControl", "aiVideo=$on (EIS forced=${eisToggle.isChecked})")
         }
         nightVidToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
+        gestureToggle.setOnCheckedChangeListener { _, on ->
+            core.gestureAnalysisEnabled = on
+            Log.i("AdbControl", "gestureAnalysis=$on")
+            scheduleBind()
+        }
+        core.onPalm = { l, tp, r, b, _, _ ->
+            val now = System.currentTimeMillis()
+            if (now - lastGestureTriggerMs > 1500) {
+                lastGestureTriggerMs = now
+                runOnUiThread {
+                    Log.i("AdbControl", "palm trigger rect=$l,$tp-$r,$b -> capture")
+                    capturePhoto()
+                }
+            }
+        }
         proVidToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         heicToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         eisToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }

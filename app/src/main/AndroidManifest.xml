@@ -67,6 +67,7 @@
                 <action android:name="org.micam.lisa.camera.HDR" />
                 <action android:name="org.micam.lisa.camera.SW" />
                 <action android:name="org.micam.lisa.camera.LENS" />
+                <action android:name="org.micam.lisa.camera.GESTURE" />
             </intent-filter>
         </receiver>
     </application>
