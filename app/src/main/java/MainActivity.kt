@@ -278,6 +278,11 @@ class MainActivity : AppCompatActivity() {
         previewView = findViewById(R.id.previewView)
         eisBadge = findViewById(R.id.eisBadge)
         shutterButton = findViewById(R.id.shutterButton)
+        shutterButton.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(0xFFFFFFFF.toInt())
+            setStroke(6, 0xFF888888.toInt())
+        }
         thumbnail = findViewById(R.id.thumbnail)
         lensSpinner = findViewById(R.id.lensSpinner)
         resSpinner = findViewById(R.id.resSpinner)
@@ -314,7 +319,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildModeRow() {
         val row = findViewById<android.widget.LinearLayout>(R.id.modeRow)
-        CameraMode.entries.forEach { mode ->
+        // MiCam-like order: Pro | Video | Photo | Portrait | Night | Pano | rest
+        val displayOrder = listOf(
+            CameraMode.PRO, CameraMode.VIDEO, CameraMode.PHOTO, CameraMode.PORTRAIT,
+            CameraMode.NIGHT, CameraMode.PANORAMA, CameraMode.SLOW_MOTION,
+            CameraMode.TIMELAPSE, CameraMode.SUPERMOON, CameraMode.CLONE, CameraMode.BARCODE,
+        )
+        displayOrder.forEach { mode ->
             val chip = Button(this).apply {
                 text = mode.label
                 textSize = 12f
@@ -405,6 +416,13 @@ class MainActivity : AppCompatActivity() {
         proVidToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         heicToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         eisToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
+        eisToggle.setOnLongClickListener {
+            forceSwEis = !forceSwEis
+            if (forceSwEis && !eisToggle.isChecked) eisToggle.isChecked = true
+            Log.i("AdbControl", "forceSwEis=$forceSwEis (long-press)")
+            scheduleBind()
+            true
+        }
         torchToggle.setOnCheckedChangeListener { _, on -> core.setTorch(on) }
         voiceToggle.setOnCheckedChangeListener { _, on ->
             if (on) startVoiceShutter() else recognizer?.cancel()
@@ -562,10 +580,20 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             },
             exposureCompensation = if (currentMode == CameraMode.VIDEO && nightVidToggle.isChecked) 1 else 0,
+            // NightVid low-light floor: fixed 1/30s @ ISO800 when manual advertised
+            // (manualExposureNs has priority over EV comp in CameraCore).
             useHeic = heicToggle.isChecked,
             videoStabilizationMode = decision.controlVideoStabilizationMode,
-            manualExposureNs = if (manual && caps.manualSensorControl) selectedExposureNs() else null,
-            manualIso = if (manual && caps.manualSensorControl) selectedIso() else null,
+            manualExposureNs = when {
+                manual && caps.manualSensorControl -> selectedExposureNs()
+                currentMode == CameraMode.VIDEO && nightVidToggle.isChecked && caps.manualSensorControl -> 33_333_333L
+                else -> null
+            },
+            manualIso = when {
+                manual && caps.manualSensorControl -> selectedIso()
+                currentMode == CameraMode.VIDEO && nightVidToggle.isChecked && caps.manualSensorControl -> 800
+                else -> null
+            },
             manualFocusDistance = if (manual && focusSeek.progress > 0) focusSeek.progress / 10f else null,
             torchOn = torchToggle.isChecked,
         )
