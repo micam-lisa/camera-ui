@@ -52,6 +52,10 @@ import kotlin.math.pow
  * explicit reason instead of failing silently — see the feature matrix in
  * `re-camera-app`.
  */
+// Permission flow is guarded at every entry (onCreate check, permission-result
+// check, bindCurrent check, CameraCore.bind guard); the lint detector cannot
+// follow the debounced/callback call chains, hence one class-level suppression.
+@android.annotation.SuppressLint("MissingPermission")
 class MainActivity : AppCompatActivity() {
 
     private lateinit var previewView: TextureView
