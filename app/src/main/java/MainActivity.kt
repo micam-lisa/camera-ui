@@ -90,6 +90,15 @@ class MainActivity : AppCompatActivity() {
     private var timelapseActive = false
     private var currentFilter: ColorFilter = ColorFilter.NONE
     private var docMode: Int = 0 // 0=off, 1=enhance, 2=binary
+    private lateinit var teleToggle: CheckBox
+    private lateinit var motionToggle: CheckBox
+    private lateinit var ambiToggle: CheckBox
+    private lateinit var aiToggle: CheckBox
+    private lateinit var nightVidToggle: CheckBox
+    private lateinit var proVidToggle: CheckBox
+    private lateinit var heicToggle: CheckBox
+    private lateinit var teleTextView: TextView
+    private var ambiRunnable: Runnable? = null
     private lateinit var hdrToggle: CheckBox
     private lateinit var smileToggle: CheckBox
     private lateinit var beautyToggle: CheckBox
@@ -144,6 +153,11 @@ class MainActivity : AppCompatActivity() {
      * adb command handler (see AdbControl.kt for the command set).
      * Called on the main thread from ControlBus / onNewIntent.
      */
+    private fun setToggle(box: CheckBox, extras: android.os.Bundle) {
+        if (extras.containsKey("on")) box.isChecked = extras.getBoolean("on")
+        else box.performClick()
+    }
+
     fun handleControl(extras: android.os.Bundle) {
         val cmd = extras.getString("cmd") ?: "status"
         Log.i("AdbControl", "cmd=$cmd modeExtra=${extras.getString("mode")} on=${extras.getBoolean("on")}")
@@ -171,6 +185,18 @@ class MainActivity : AppCompatActivity() {
                 Log.i("AdbControl", "torch=${torchToggle.isChecked}")
             }
             "filter" -> filterButton.performClick()
+            "tele" -> {
+                val text = extras.getString("teleText")
+                val on = if (extras.containsKey("on")) extras.getBoolean("on") else !teleToggle.isChecked
+                teleToggle.isChecked = on
+                setTeleprompter(on, text)
+            }
+            "motion" -> setToggle(motionToggle, extras)
+            "ambilight" -> setToggle(ambiToggle, extras)
+            "ai" -> setToggle(aiToggle, extras)
+            "nightvid" -> setToggle(nightVidToggle, extras)
+            "provid" -> setToggle(proVidToggle, extras)
+            "heic" -> setToggle(heicToggle, extras)
             "doc" -> docButton.performClick()
             "status" -> {
                 Log.i(
@@ -236,6 +262,14 @@ class MainActivity : AppCompatActivity() {
         zoomSeek = findViewById(R.id.zoomSeek)
         filterButton = findViewById(R.id.filterButton)
         docButton = findViewById(R.id.docButton)
+        teleToggle = findViewById(R.id.teleToggle)
+        motionToggle = findViewById(R.id.motionToggle)
+        ambiToggle = findViewById(R.id.ambiToggle)
+        aiToggle = findViewById(R.id.aiToggle)
+        nightVidToggle = findViewById(R.id.nightVidToggle)
+        proVidToggle = findViewById(R.id.proVidToggle)
+        heicToggle = findViewById(R.id.heicToggle)
+        teleTextView = findViewById(R.id.teleText)
         hdrToggle = findViewById(R.id.hdrToggle)
         smileToggle = findViewById(R.id.smileToggle)
         beautyToggle = findViewById(R.id.beautyToggle)
@@ -322,6 +356,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        teleToggle.setOnCheckedChangeListener { _, on -> setTeleprompter(on) }
+        aiToggle.setOnCheckedChangeListener { _, on ->
+            // Stock AI-video-enhanced forces EIS on; vendor pipeline unavailable,
+            // so the app-layer equivalent forces the negotiated EIS path on.
+            if (on && !eisToggle.isChecked) eisToggle.isChecked = true
+            Log.i("AdbControl", "aiVideo=$on (EIS forced=${eisToggle.isChecked})")
+        }
+        nightVidToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
+        proVidToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
+        heicToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         eisToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         torchToggle.setOnCheckedChangeListener { _, on -> core.setTorch(on) }
         voiceToggle.setOnCheckedChangeListener { _, on ->
@@ -449,7 +493,8 @@ class MainActivity : AppCompatActivity() {
         )
         eisDecision = decision
         val size = selectedSize()
-        val manual = currentMode == CameraMode.NIGHT || currentMode == CameraMode.PRO
+        val manual = currentMode == CameraMode.NIGHT || currentMode == CameraMode.PRO ||
+            (currentMode == CameraMode.VIDEO && proVidToggle.isChecked)
         manualPanel.visibility = if (manual && caps.manualSensorControl) View.VISIBLE else View.GONE
         val config = CoreConfig(
             cameraId = caps.cameraId,
@@ -459,7 +504,13 @@ class MainActivity : AppCompatActivity() {
             jpegHeight = size?.height,
             videoWidth = size?.width,
             videoHeight = size?.height,
-            videoFps = if (currentMode == CameraMode.SLOW_MOTION) 120 else null,
+            videoFps = when {
+                currentMode == CameraMode.SLOW_MOTION -> 120
+                currentMode == CameraMode.VIDEO && nightVidToggle.isChecked -> 15
+                else -> null
+            },
+            exposureCompensation = if (currentMode == CameraMode.VIDEO && nightVidToggle.isChecked) 1 else 0,
+            useHeic = heicToggle.isChecked,
             videoStabilizationMode = decision.controlVideoStabilizationMode,
             manualExposureNs = if (manual && caps.manualSensorControl) selectedExposureNs() else null,
             manualIso = if (manual && caps.manualSensorControl) selectedIso() else null,
@@ -550,8 +601,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var teleRunnable: Runnable? = null
+
+    private fun setTeleprompter(on: Boolean, text: String? = null) {
+        if (text != null) teleTextView.text = text
+        if (teleTextView.text.isNullOrEmpty()) {
+            teleTextView.text = "Welcome to MiCam Lisa. This is teleprompter text. " +
+                "It scrolls while you record. Replace it any time via adb: " +
+                "am start --es cmd tele --es teleText 'your script'"
+        }
+        teleTextView.visibility = if (on) View.VISIBLE else View.GONE
+        teleRunnable?.let { bindHandler.removeCallbacks(it) }
+        teleRunnable = null
+        if (on) {
+            teleTextView.translationY = 0f
+            val r = object : Runnable {
+                override fun run() {
+                    teleTextView.translationY -= 2f
+                    val limit = -(teleTextView.height.coerceAtLeast(1) +
+                        teleTextView.textSize.toInt())
+                    // Scroll within the overlay height; reset at the script end.
+                    if (teleTextView.translationY < limit) teleTextView.translationY = 0f
+                    bindHandler.postDelayed(this, 50)
+                }
+            }
+            teleRunnable = r
+            bindHandler.post(r)
+        }
+        Log.i("AdbControl", "teleprompter=${if (on) "on" else "off"}")
+    }
+
     private fun capturePhoto() {
         val dir = File(cacheDir, "micam").apply { mkdirs() }
+        if (motionToggle.isChecked && currentMode == CameraMode.PHOTO) {
+            captureMotionPhoto(dir)
+            return
+        }
         if (hdrToggle.isChecked) {
             core.takeHdrBracket(dir, "IMG_${timestamp()}") { saved ->
                 if (saved != null) publishImage(saved)
@@ -566,7 +651,7 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        val file = File(dir, "IMG_${timestamp()}.jpg")
+        val file = File(dir, "IMG_${timestamp()}" + if (heicToggle.isChecked) ".heic" else ".jpg")
         val watermark = if (watermarkToggle.isChecked) watermarkLines() else emptyList()
         val burstCount = burstSpinner.selectedItem?.toString()?.toIntOrNull() ?: 1
         if (burstCount > 1) {
@@ -620,6 +705,8 @@ class MainActivity : AppCompatActivity() {
         val dir = File(cacheDir, "micam").apply { mkdirs() }
         val file = File(dir, "VID_${timestamp()}.mp4")
         val onFinished: () -> Unit = {
+            ambiRunnable?.let { bindHandler.removeCallbacks(it) }
+            ambiRunnable = null
             runOnUiThread {
                 shutterButton.text = "REC"
                 val uri = MediaStoreSaver.saveVideo(this, file, file.name)
@@ -633,6 +720,18 @@ class MainActivity : AppCompatActivity() {
             core.startRecording(file, withAudio = true, onFinished = onFinished)
         }
         shutterButton.text = "■"
+        if (ambiToggle.isChecked) {
+            var on = false
+            val r = object : Runnable {
+                override fun run() {
+                    on = !on
+                    core.setTorch(on)
+                    bindHandler.postDelayed(this, 600)
+                }
+            }
+            ambiRunnable = r
+            bindHandler.post(r)
+        }
     }
 
     private fun toggleTimelapse() {
@@ -654,6 +753,20 @@ class MainActivity : AppCompatActivity() {
         timelapseActive = false
         core.stopTimelapse()
         shutterButton.text = "●"
+    }
+
+    private fun captureMotionPhoto(dir: File) {
+        val clip = File(dir, "MOTION_${timestamp()}.mp4")
+        val still = File(dir, "IMG_${timestamp()}.jpg")
+        core.startRecording(clip, withAudio = false) {
+            Log.i("AdbControl", "motion clip saved ${clip.length()}B at ${clip.absolutePath}")
+        }
+        core.takePhoto(still) { saved ->
+            if (saved != null) publishImage(saved)
+        }
+        bindHandler.postDelayed({
+            if (core.isRecording) core.stopRecording()
+        }, 1800)
     }
 
     private fun captureClone() {

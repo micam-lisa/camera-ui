@@ -57,6 +57,13 @@
                 <action android:name="org.micam.lisa.camera.DOC" />
                 <action android:name="org.micam.lisa.camera.STATUS" />
                 <action android:name="org.micam.lisa.camera.QUIT" />
+                <action android:name="org.micam.lisa.camera.TELE" />
+                <action android:name="org.micam.lisa.camera.MOTION" />
+                <action android:name="org.micam.lisa.camera.AMBILIGHT" />
+                <action android:name="org.micam.lisa.camera.AI" />
+                <action android:name="org.micam.lisa.camera.NIGHTVID" />
+                <action android:name="org.micam.lisa.camera.PROVID" />
+                <action android:name="org.micam.lisa.camera.HEIC" />
             </intent-filter>
         </receiver>
     </application>

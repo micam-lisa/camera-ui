@@ -19,7 +19,7 @@ object MediaStoreSaver {
         if (!file.exists() || file.length() == 0L) return null
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, if (displayName.endsWith(".heic")) "image/heic" else "image/jpeg")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/MiCamLisa")
                 put(MediaStore.Images.Media.IS_PENDING, 1)

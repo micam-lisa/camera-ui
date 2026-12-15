@@ -9,6 +9,18 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <TextView
+        android:id="@+id/teleText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginTop="48dp"
+        android:background="#99000000"
+        android:padding="12dp"
+        android:textColor="@android:color/white"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -232,6 +244,80 @@
                 android:textColor="@android:color/white"
                 android:textSize="11sp" />
         </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <CheckBox
+                    android:id="@+id/teleToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Teleprompter"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <CheckBox
+                    android:id="@+id/motionToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="Motion"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <CheckBox
+                    android:id="@+id/ambiToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="Ambilight"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <CheckBox
+                    android:id="@+id/aiToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="AI Video"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <CheckBox
+                    android:id="@+id/nightVidToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="NightVid"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <CheckBox
+                    android:id="@+id/proVidToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="ProVid"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <CheckBox
+                    android:id="@+id/heicToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="HEIC"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
 
         <LinearLayout
             android:layout_width="match_parent"
