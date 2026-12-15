@@ -5,7 +5,7 @@ Android app UI for MiCam Lisa — the AOSP camera app for Xiaomi 11 Lite 5G NE
 
 Depends (Gradle composite builds, sibling checkouts):
 
-- [`camera-core`](https://github.com/micam-lisa/camera-core) — CameraX/Camera2 capture pipeline
+- [`camera-core`](https://github.com/micam-lisa/camera-core) — direct Camera2 capture pipeline
 - [`eis-engine`](https://github.com/micam-lisa/eis-engine) — EIS negotiation + gyro fallback
 - [`device-lisa-config`](https://github.com/micam-lisa/device-lisa-config) — `lisa` lens roles/defaults
 
@@ -32,6 +32,20 @@ advertises manual sensor control), and an in-app HAL capability dump.
 Feature-by-feature portability (including what is *not* ported and why) is
 the matrix in
 [`re-camera-app/docs/feature-matrix.md`](https://github.com/micam-lisa/re-camera-app/blob/main/docs/feature-matrix.md).
+
+## adb control (no touch needed)
+
+```bash
+scripts/adb-control.sh capture
+scripts/adb-control.sh mode VIDEO
+scripts/adb-control.sh video        # toggle record
+scripts/adb-control.sh eis on
+scripts/adb-control.sh status
+adb shell am start -n org.micam.lisa.camera/.Camera2TestActivity  # tap-free harness
+```
+
+Verbose logging is on by default (`V/` lines, tag-filterable); toggle with
+`scripts/adb-control.sh` equivalent `--es cmd verbose --ez on false`.
 
 ## Install & verify
 
