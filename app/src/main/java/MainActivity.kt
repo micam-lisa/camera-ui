@@ -484,9 +484,11 @@ class MainActivity : AppCompatActivity() {
                         PostProcess.applyColorFilter(saved, currentFilter)
                     }
                     if (docMode != 0) {
-                        PostProcess.applyDocumentEnhance(
-                            saved, threshold = if (docMode == 2) 128 else null,
-                        )
+                        if (docMode == 2) {
+                            PostProcess.warpDocument(saved, threshold = 128)
+                        } else {
+                            PostProcess.applyDocumentEnhance(saved, threshold = null)
+                        }
                     }
                     publishImage(saved)
                 }
@@ -500,9 +502,11 @@ class MainActivity : AppCompatActivity() {
             colorFilter = currentFilter,
         ) { saved ->
             if (saved != null && docMode != 0) {
-                PostProcess.applyDocumentEnhance(
-                    saved, threshold = if (docMode == 2) 128 else null,
-                )
+                if (docMode == 2) {
+                    PostProcess.warpDocument(saved, threshold = 128)
+                } else {
+                    PostProcess.applyDocumentEnhance(saved, threshold = null)
+                }
             }
             if (saved != null && beautyToggle.isChecked) {
                 lastFace?.let { f -> PostProcess.applyBeautySmooth(saved, f[0], f[1], f[2], f[3]) }
