@@ -212,6 +212,18 @@ class MainActivity : AppCompatActivity() {
                 Log.i("AdbControl", "forceSwEis=$forceSwEis")
                 scheduleBind()
             }
+            "lens" -> {
+                val role = extras.getString("role")?.uppercase()
+                val idx = (0 until lensSpinner.count).firstOrNull {
+                    lensSpinner.getItemAtPosition(it)?.toString() == role
+                }
+                if (idx != null) {
+                    lensSpinner.setSelection(idx)
+                    Log.i("AdbControl", "lens=$role idx=$idx")
+                } else {
+                    Log.w("AdbControl", "lens role=$role not in spinner (roles=${capsByRole.keys})")
+                }
+            }
             "verbose" -> {
                 val on = if (extras.containsKey("on")) extras.getBoolean("on")
                 else !org.micam.lisa.core.VerboseLog.enabled

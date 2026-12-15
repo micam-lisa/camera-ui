@@ -66,6 +66,7 @@
                 <action android:name="org.micam.lisa.camera.HEIC" />
                 <action android:name="org.micam.lisa.camera.HDR" />
                 <action android:name="org.micam.lisa.camera.SW" />
+                <action android:name="org.micam.lisa.camera.LENS" />
             </intent-filter>
         </receiver>
     </application>
