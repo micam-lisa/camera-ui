@@ -101,6 +101,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var heicToggle: CheckBox
     private lateinit var gestureToggle: CheckBox
     private var lastGestureTriggerMs = 0L
+    private var lastBindKey: String? = null
+    private var lastBindSucceeded = false
     private lateinit var teleTextView: TextView
     private var ambiRunnable: Runnable? = null
     private lateinit var hdrToggle: CheckBox
@@ -631,6 +633,19 @@ class MainActivity : AppCompatActivity() {
             manualFocusDistance = if (manual && focusSeek.progress > 0) focusSeek.progress / 10f else null,
             torchOn = torchToggle.isChecked,
         )
+        val bindKey = listOf(
+            config.cameraId, config.mode.name, config.jpegWidth, config.jpegHeight,
+            config.videoStabilizationMode, config.manualExposureNs, config.manualIso,
+            config.manualFocusDistance, config.exposureCompensation, config.useHeic,
+            config.sessionOperationMode,
+        ).joinToString("|")
+        if (bindKey == lastBindKey && lastBindSucceeded) {
+            Log.i(TAG, "bind skipped (config unchanged): $bindKey")
+            runOnUiThread { updateEisBadge(decision) }
+            return
+        }
+        lastBindKey = bindKey
+        lastBindSucceeded = false
         stopSoftwareEis()
         try {
             core.bind(
@@ -638,6 +653,7 @@ class MainActivity : AppCompatActivity() {
             previewView = previewView,
             config = config,
             onReady = {
+                lastBindSucceeded = true
                 // Camera2 callbacks arrive on the camera thread; hop for UI.
                 runOnUiThread {
                     if (currentMode == CameraMode.SUPERMOON) {
