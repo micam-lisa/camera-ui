@@ -674,7 +674,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (currentMode == CameraMode.NIGHT) {
-            core.takeNightStack(8, dir, "IMG_${timestamp()}") { saved ->
+            core.takeNightStack(12, dir, "IMG_${timestamp()}") { saved ->
                 if (saved != null) publishImage(saved)
                 else Toast.makeText(this, "Night stack failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()
             }
