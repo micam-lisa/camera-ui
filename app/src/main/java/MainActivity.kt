@@ -198,10 +198,16 @@ class MainActivity : AppCompatActivity() {
             "provid" -> setToggle(proVidToggle, extras)
             "heic" -> setToggle(heicToggle, extras)
             "doc" -> docButton.performClick()
+            "verbose" -> {
+                val on = if (extras.containsKey("on")) extras.getBoolean("on")
+                else !org.micam.lisa.core.VerboseLog.enabled
+                org.micam.lisa.core.VerboseLog.setEnabled(on)
+                Log.i("AdbControl", "verbose=$on")
+            }
             "status" -> {
                 Log.i(
                     "AdbControl",
-                    "status mode=$currentMode eis=${eisToggle.isChecked} decision=${eisDecision?.path} " +
+                    "status mode=$currentMode eis=${eisToggle.isChecked} decision=${eisDecision?.path} verbose=${org.micam.lisa.core.VerboseLog.enabled} " +
                         "recording=${core.isRecording} roles=${capsByRole.keys} filter=$currentFilter doc=$docMode",
                 )
                 eisBadge.text = "adb status logged (logcat -s AdbControl)"
