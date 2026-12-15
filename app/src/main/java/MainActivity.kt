@@ -126,7 +126,9 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_PERMISSIONS &&
-            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
         ) {
             startCamera()
         } else {
