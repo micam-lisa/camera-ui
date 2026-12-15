@@ -188,6 +188,57 @@
             android:gravity="center_horizontal"
             android:orientation="horizontal">
 
+            <CheckBox
+                android:id="@+id/hdrToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="HDR"
+                android:textColor="@android:color/white"
+                android:textSize="11sp" />
+
+            <CheckBox
+                android:id="@+id/smileToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Smile"
+                android:textColor="@android:color/white"
+                android:textSize="11sp" />
+
+            <CheckBox
+                android:id="@+id/beautyToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Beauty"
+                android:textColor="@android:color/white"
+                android:textSize="11sp" />
+
+            <CheckBox
+                android:id="@+id/autoZoomToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="AutoZoom"
+                android:textColor="@android:color/white"
+                android:textSize="11sp" />
+
+            <CheckBox
+                android:id="@+id/dollyToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Dolly"
+                android:textColor="@android:color/white"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="horizontal">
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

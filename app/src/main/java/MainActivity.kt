@@ -84,6 +84,14 @@ class MainActivity : AppCompatActivity() {
     private var timelapseActive = false
     private var currentFilter: ColorFilter = ColorFilter.NONE
     private var docMode: Int = 0 // 0=off, 1=enhance, 2=binary
+    private lateinit var hdrToggle: CheckBox
+    private lateinit var smileToggle: CheckBox
+    private lateinit var beautyToggle: CheckBox
+    private lateinit var autoZoomToggle: CheckBox
+    private lateinit var dollyToggle: CheckBox
+    private var lastFace: FloatArray? = null // l,t,r,b fractions
+    private var lastSmileTriggerMs = 0L
+    private var clonePlate: File? = null
     private val bindHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingBind: Runnable? = null
     private var panoramaFrames: List<File> = emptyList()
@@ -157,6 +165,11 @@ class MainActivity : AppCompatActivity() {
         voiceToggle = findViewById(R.id.voiceToggle)
         burstSpinner = findViewById(R.id.burstSpinner)
         zoomSeek = findViewById(R.id.zoomSeek)
+        hdrToggle = findViewById(R.id.hdrToggle)
+        smileToggle = findViewById(R.id.smileToggle)
+        beautyToggle = findViewById(R.id.beautyToggle)
+        autoZoomToggle = findViewById(R.id.autoZoomToggle)
+        dollyToggle = findViewById(R.id.dollyToggle)
         findViewById<Button>(R.id.capsButton).setOnClickListener { showCapabilitiesDialog() }
     }
 
@@ -211,6 +224,32 @@ class MainActivity : AppCompatActivity() {
         resSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = scheduleBind()
             override fun onNothingSelected(p: AdapterView<*>?) = Unit
+        }
+        val faceToggleListener = android.widget.CompoundButton.OnCheckedChangeListener { _, _ ->
+            core.faceAnalysisEnabled =
+                smileToggle.isChecked || beautyToggle.isChecked || autoZoomToggle.isChecked
+            scheduleBind()
+        }
+        smileToggle.setOnCheckedChangeListener(faceToggleListener)
+        beautyToggle.setOnCheckedChangeListener(faceToggleListener)
+        autoZoomToggle.setOnCheckedChangeListener(faceToggleListener)
+        core.onFace = { rect, smiling, iw, ih ->
+            runOnUiThread {
+                if (iw > 0 && ih > 0) {
+                    lastFace = floatArrayOf(
+                        rect.left.toFloat() / iw, rect.top.toFloat() / ih,
+                        rect.right.toFloat() / iw, rect.bottom.toFloat() / ih,
+                    )
+                }
+                if (autoZoomToggle.isChecked) {
+                    core.setZoom(org.micam.lisa.core.FaceEffects.autoZoomRatio(rect.width().toFloat(), iw))
+                }
+                val now = System.currentTimeMillis()
+                if (smileToggle.isChecked && smiling > 0.8f && now - lastSmileTriggerMs > 1500) {
+                    lastSmileTriggerMs = now
+                    capturePhoto()
+                }
+            }
         }
         eisToggle.setOnCheckedChangeListener { _, _ -> scheduleBind() }
         torchToggle.setOnCheckedChangeListener { _, on -> core.setTorch(on) }
@@ -400,6 +439,7 @@ class MainActivity : AppCompatActivity() {
     private fun onShutter() {
         when (currentMode) {
             CameraMode.BARCODE -> Toast.makeText(this, "Scan mode: point at a code (live)", Toast.LENGTH_SHORT).show()
+            CameraMode.CLONE -> captureClone()
             CameraMode.VIDEO -> toggleRecording()
             CameraMode.SLOW_MOTION -> {
                 val caps = currentCaps()
@@ -420,6 +460,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun capturePhoto() {
         val dir = File(cacheDir, "micam").apply { mkdirs() }
+        if (hdrToggle.isChecked) {
+            core.takeHdrBracket(dir, "IMG_${timestamp()}") { saved ->
+                if (saved != null) publishImage(saved)
+                else Toast.makeText(this, "HDR capture failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        if (currentMode == CameraMode.NIGHT) {
+            core.takeNightStack(4, dir, "IMG_${timestamp()}") { saved ->
+                if (saved != null) publishImage(saved)
+                else Toast.makeText(this, "Night stack failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         val file = File(dir, "IMG_${timestamp()}.jpg")
         val watermark = if (watermarkToggle.isChecked) watermarkLines() else emptyList()
         val burstCount = burstSpinner.selectedItem?.toString()?.toIntOrNull() ?: 1
@@ -450,6 +504,9 @@ class MainActivity : AppCompatActivity() {
                     saved, threshold = if (docMode == 2) 128 else null,
                 )
             }
+            if (saved != null && beautyToggle.isChecked) {
+                lastFace?.let { f -> PostProcess.applyBeautySmooth(saved, f[0], f[1], f[2], f[3]) }
+            }
             if (saved != null) publishImage(saved)
             else Toast.makeText(this, "Capture failed (see logcat CameraCore)", Toast.LENGTH_SHORT).show()
         }
@@ -466,7 +523,15 @@ class MainActivity : AppCompatActivity() {
         }
         val dir = File(cacheDir, "micam").apply { mkdirs() }
         val file = File(dir, "VID_${timestamp()}.mp4")
-        core.startRecording(file, withAudio = true) { event ->
+        val startFn: (File, (androidx.camera.video.VideoRecordEvent) -> Unit) -> Unit =
+            { f, cb ->
+                if (dollyToggle.isChecked) {
+                    core.startRecordingDolly(f, withAudio = true, onEvent = cb)
+                } else {
+                    core.startRecording(f, withAudio = true, onEvent = cb)
+                }
+            }
+        startFn(file) { event ->
             if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
                 runOnUiThread {
                     shutterButton.text = "REC"
@@ -498,6 +563,31 @@ class MainActivity : AppCompatActivity() {
         timelapseActive = false
         core.stopTimelapse()
         shutterButton.text = "●"
+    }
+
+    private fun captureClone() {
+        val dir = File(cacheDir, "micam").apply { mkdirs() }
+        if (clonePlate == null) {
+            val plate = File(dir, "clone_plate.jpg")
+            core.takePhoto(plate) { saved ->
+                if (saved != null) {
+                    clonePlate = saved
+                    Toast.makeText(this, "Clone plate captured — now step in and tap again", Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
+        val subject = File(dir, "clone_subject.jpg")
+        val plate = clonePlate!!
+        core.takePhoto(subject) { saved ->
+            if (saved != null) {
+                val out = File(dir, "IMG_${timestamp()}_clone.jpg")
+                val ok = PostProcess.cloneCompositeFiles(plate, saved, out)
+                if (ok) publishImage(out)
+                else Toast.makeText(this, "Clone composite failed — keep camera still", Toast.LENGTH_LONG).show()
+            }
+            clonePlate = null
+        }
     }
 
     private fun capturePanorama() {
