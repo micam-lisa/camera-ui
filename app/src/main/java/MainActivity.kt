@@ -386,7 +386,8 @@ class MainActivity : AppCompatActivity() {
             torchOn = torchToggle.isChecked,
         )
         stopSoftwareEis()
-        core.bind(
+        try {
+            core.bind(
             lifecycleOwner = this,
             previewView = previewView,
             config = config,
@@ -397,7 +398,10 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onError = { Log.e(TAG, "bind failed", it) },
-        )
+            )
+        } catch (e: SecurityException) {
+            Log.e(TAG, "bind denied", e)
+        }
     }
 
     private fun onModeChanged() {
