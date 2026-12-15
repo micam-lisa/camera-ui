@@ -202,6 +202,9 @@ class MainActivity : AppCompatActivity() {
             "provid" -> setToggle(proVidToggle, extras)
             "heic" -> setToggle(heicToggle, extras)
             "hdr" -> setToggle(hdrToggle, extras)
+            "smile" -> setToggle(smileToggle, extras)
+            "beauty" -> setToggle(beautyToggle, extras)
+            "autzoom" -> setToggle(autoZoomToggle, extras)
             "doc" -> docButton.performClick()
             "sw" -> {
                 forceSwEis = if (extras.containsKey("on")) extras.getBoolean("on") else !forceSwEis
@@ -358,6 +361,7 @@ class MainActivity : AppCompatActivity() {
         beautyToggle.setOnCheckedChangeListener(faceToggleListener)
         autoZoomToggle.setOnCheckedChangeListener(faceToggleListener)
         core.onFace = { rect, smiling, iw, ih ->
+            Log.i("FaceTrace", "face smile=$smiling rect=$rect img=${iw}x$ih")
             runOnUiThread {
                 if (iw > 0 && ih > 0) {
                     lastFace = floatArrayOf(
