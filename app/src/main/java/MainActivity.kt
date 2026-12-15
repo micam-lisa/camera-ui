@@ -296,6 +296,7 @@ class MainActivity : AppCompatActivity() {
 
     // -- probing / binding ---------------------------------------------------
 
+    @androidx.annotation.RequiresPermission(android.Manifest.permission.CAMERA)
     private fun startCamera() {
         val allCaps = CapabilityProbe.probeAll(this)
         capsByRole = allCaps.associateBy { caps ->
