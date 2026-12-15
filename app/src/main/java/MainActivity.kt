@@ -545,7 +545,7 @@ class MainActivity : AppCompatActivity() {
             .take(8)
         val labels = sizes.map { size ->
             val mp = size.width.toLong() * size.height / 1_000_000
-            if (mp >= 60) "${size.width}×${size.height} (${mp}MP max)" else "${size.width}×${size.height}"
+            if (mp >= 60) "${size.width}×${size.height} (${mp}MP)" else "${size.width}×${size.height}"
         }
         resSpinner.adapter =
             ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
